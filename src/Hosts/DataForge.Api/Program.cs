@@ -5,11 +5,13 @@ using DataForge.Common.Filters;
 using DataForge.Common.Middleware;
 using DataForge.Data;
 using DataForge.DataModel;
+using DataForge.DataModel.Contracts;
 using DataForge.Help;
 using DataForge.Identity;
 using DataForge.Items;
 using DataForge.SharedKernel;
 using DataForge.Storage;
+using DataForge.Storage.Contracts;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
@@ -180,12 +182,19 @@ builder.Services.AddScoped<FoldersService>();
 builder.Services.AddSingleton<IdentifierSanitizerService>();
 builder.Services.AddScoped<DdlService>();
 builder.Services.AddScoped<QueryBuilderService>();
+builder.Services.AddScoped<IDynamicTableStore, QueryBuilderService>(); // wall door: dynamic tables
+builder.Services.AddScoped<IDataModelReader, DataModelReader>();       // wall door: meta reads
 builder.Services.AddScoped<CollectionService>();
 builder.Services.AddScoped<FieldsService>();
 builder.Services.AddScoped<RelationsService>();
 
-// ── Transitional legacy services (moved room by room) ──────────
+// ── Storage room contracts ─────────────────────────────────────
+builder.Services.AddScoped<IFileUrlBuilder, FileUrlBuilder>();         // wall door: file URLs
+
+// ── Items room services ────────────────────────────────────────
 builder.Services.AddScoped<ItemsService>();
+
+// ── Transitional legacy services (moved room by room) ──────────
 builder.Services.AddScoped<HelpService>();
 
 // ── Controllers (from legacy + moved rooms) ────────────────────
@@ -196,7 +205,8 @@ builder.Services.AddControllers(options =>
 .AddApplicationPart(typeof(LegacyHost).Assembly)      // transitional modules
 .AddApplicationPart(typeof(IdentityModule).Assembly)  // moved rooms
 .AddApplicationPart(typeof(StorageModule).Assembly)   // moved rooms
-.AddApplicationPart(typeof(DataModelModule).Assembly);// moved rooms
+.AddApplicationPart(typeof(DataModelModule).Assembly) // moved rooms
+.AddApplicationPart(typeof(ItemsModule).Assembly);    // moved rooms
 
 // ── API Versioning ─────────────────────────────────────────────
 builder.Services.AddApiVersioning(options =>

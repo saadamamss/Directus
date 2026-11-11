@@ -1,14 +1,25 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <RootNamespace>DataForge.Items</RootNamespace>
+  </PropertyGroup>
+
   <ItemGroup>
-    <ProjectReference Include="../DataForge.Items.Contracts/DataForge.Items.Contracts.csproj" />
-    <ProjectReference Include="../../../SharedKernel/DataForge.SharedKernel/DataForge.SharedKernel.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
-  <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Dapper" Version="2.1.72" />
+    <PackageReference Include="Npgsql" Version="8.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Room wall: Items consumes DataModel ONLY via Contracts (meta reads + dynamic-table gateway). -->
+    <ProjectReference Include="../../DataModel/DataForge.DataModel.Contracts/DataForge.DataModel.Contracts.csproj" />
+    <!-- Room wall: Items consumes Storage ONLY via Contracts (file URL building). -->
+    <ProjectReference Include="../../Storage/DataForge.Storage.Contracts/DataForge.Storage.Contracts.csproj" />
+    <ProjectReference Include="../../SharedKernel/DataForge.SharedKernel/DataForge.SharedKernel.csproj" />
+    <ProjectReference Include="../DataForge.Items.Contracts/DataForge.Items.Contracts.csproj" />
+  </ItemGroup>
 
 </Project>

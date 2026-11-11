@@ -1,4 +1,4 @@
-namespace DataForge.DataModel;
+namespace DataForge.SharedKernel;
 
 using System.Text.RegularExpressions;
 

@@ -1,3 +1,4 @@
+using DataForge.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace DataForge.DataModel;

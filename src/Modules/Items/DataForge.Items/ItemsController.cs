@@ -1,22 +1,21 @@
 namespace DataForge.Items;
 
 using DataForge.DataModel;
-using DataForge.SharedKernel;
-using DataForge.Data;
+using DataForge.DataModel.Contracts;
 using DataForge.Items.DTOs;
+using DataForge.SharedKernel;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 [ApiController]
 [Route("api/v1/items")]
 public class ItemsController : ControllerBase
 {
-    private readonly AppDbContext _dbContext;
+    private readonly IDataModelReader _reader;
     private readonly ItemsService _itemsService;
 
-    public ItemsController(AppDbContext dbContext, ItemsService itemsService)
+    public ItemsController(IDataModelReader reader, ItemsService itemsService)
     {
-        _dbContext = dbContext;
+        _reader = reader;
         _itemsService = itemsService;
     }
 
@@ -93,9 +92,7 @@ public class ItemsController : ControllerBase
 
     private async Task<CollectionMeta> ResolveCollection(string collectionName)
     {
-        var collection = await _dbContext.CollectionMetas
-            .Include(c => c.Fields.OrderBy(f => f.SortOrder))
-            .FirstOrDefaultAsync(c => c.Name == collectionName);
+        var collection = await _reader.FindCollectionByNameAsync(collectionName);
 
         if (collection is null)
             throw new KeyNotFoundException($"Collection \"{collectionName}\" not found.");

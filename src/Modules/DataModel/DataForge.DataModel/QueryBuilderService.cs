@@ -1,12 +1,13 @@
 using Microsoft.Extensions.Configuration;
 using System.Text.Json;
 using Dapper;
+using DataForge.DataModel.Contracts;
 using DataForge.SharedKernel;
 using Npgsql;
 
 namespace DataForge.DataModel;
 
-public class QueryBuilderService
+public class QueryBuilderService : IDynamicTableStore
 {
     private readonly string _connectionString;
     private readonly IdentifierSanitizerService _sanitizer;

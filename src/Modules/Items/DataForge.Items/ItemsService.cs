@@ -1,31 +1,36 @@
 using System.Globalization;
 using System.Text.Json;
 using Dapper;
-using DataForge.SharedKernel;
 using DataForge.DataModel;
-using DataForge.DataModel;
-using DataForge.DataModel;
-using DataForge.Data;
-using DataForge.DataModel;
+using DataForge.DataModel.Contracts;
 using DataForge.Items.DTOs;
-using DataForge.DataModel;
-using Microsoft.EntityFrameworkCore;
+using DataForge.SharedKernel;
+using DataForge.Storage.Contracts;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
 using Npgsql;
 
 namespace DataForge.Items;
 
 public class ItemsService
 {
-  private readonly QueryBuilderService _qb;
-  private readonly AppDbContext _db;
+  private readonly IDynamicTableStore _qb;
+  private readonly IDataModelReader _reader;
   private readonly IdentifierSanitizerService _sanitizer;
+  private readonly IFileUrlBuilder _fileUrls;
   private readonly string _connectionString;
 
-  public ItemsService(QueryBuilderService qb, AppDbContext db, IdentifierSanitizerService sanitizer, IConfiguration config)
+  public ItemsService(
+      IDynamicTableStore qb,
+      IDataModelReader reader,
+      IdentifierSanitizerService sanitizer,
+      IFileUrlBuilder fileUrls,
+      IConfiguration config)
   {
     _qb = qb;
-    _db = db;
+    _reader = reader;
     _sanitizer = sanitizer;
+    _fileUrls = fileUrls;
     _connectionString = config.GetConnectionString("DefaultConnection")!;
   }
 
@@ -322,8 +327,7 @@ public class ItemsService
     if (!row.TryGetValue(fm.Name, out var fkValue) || fkValue == null)
       return null;
 
-        var relation = await _db.RelationMetas
-            .FirstOrDefaultAsync(r => r.ManyCollection == tableName && r.ManyField == fm.Name);
+    var relation = await _reader.FindRelationByManyAsync(tableName, fm.Name);
 
     if (relation == null) return fkValue;
 
@@ -333,8 +337,7 @@ public class ItemsService
   // ── O2M depth 0: flat child PKs ────────────────
   private async Task<List<object>> ResolveO2MIds(string tableName, FieldMeta fm, object thisId)
   {
-    var relation = await _db.RelationMetas
-        .FirstOrDefaultAsync(r => r.OneCollection == tableName && r.OneField == fm.Name);
+    var relation = await _reader.FindRelationByOneAsync(tableName, fm.Name);
     if (relation == null) return [];
 
     using var connection = new NpgsqlConnection(_connectionString);
@@ -348,8 +351,7 @@ public class ItemsService
   // ── O2M depth ≥ 1: child objects ────────────────
   private async Task<List<object?>> ResolveO2MObjects(string tableName, FieldMeta fm, object thisId)
   {
-    var relation = await _db.RelationMetas
-        .FirstOrDefaultAsync(r => r.OneCollection == tableName && r.OneField == fm.Name);
+    var relation = await _reader.FindRelationByOneAsync(tableName, fm.Name);
     if (relation == null) return [];
 
     using var connection = new NpgsqlConnection(_connectionString);
@@ -399,9 +401,7 @@ public class ItemsService
       }).ToList();
     }
 
-    var junctionRelations = await _db.RelationMetas
-        .Where(r => r.ManyCollection == mj.JunctionCollection)
-        .ToListAsync();
+    var junctionRelations = await _reader.FindRelationsByManyAsync(mj.JunctionCollection);
 
     // Select target FKs: either all relations, or only the filtered ones
     var targetRelations = junctionFilter == null
@@ -416,10 +416,7 @@ public class ItemsService
       if (allFields?.Fields != null && allFields.Fields.Count > 0)
       {
         var targetTableNames = targetRelations.Select(r => r.OneCollection).Distinct().ToList();
-        var collections = await _db.CollectionMetas
-            .Where(c => targetTableNames.Contains(c.TableName))
-            .Include(c => c.Fields)
-            .ToListAsync();
+        var collections = await _reader.FindCollectionsByTablesAsync(targetTableNames);
         var fieldsByTable = collections.ToDictionary(c => c.TableName, c => new HashSet<string>(c.Fields.Select(f => f.Name)));
         var nameByTable = collections.ToDictionary(c => c.TableName, c => c.Name);
 
@@ -459,11 +456,8 @@ public class ItemsService
         // Recursive resolution: if SubPath is set, continue resolving relations
         if (fkCfg?.SubPath != null)
         {
-          var childFields = await _db.CollectionMetas
-              .Where(c => c.TableName == rel.OneCollection)
-              .Include(c => c.Fields)
-              .SelectMany(c => c.Fields)
-              .ToArrayAsync();
+          var childCollection = await _reader.FindCollectionByTableAsync(rel.OneCollection);
+          var childFields = childCollection?.Fields.ToArray() ?? [];
           rowDict = await ResolveRelations(rel.OneCollection, rowDict, fkCfg.SubPath, childFields);
         }
 
@@ -525,16 +519,16 @@ public class ItemsService
     if (m2mFields.Length == 0) return new();
 
     var fieldNames = m2mFields.Select(f => f.Name).ToHashSet();
-    var sourceRels = await _db.RelationMetas
-        .Where(r => r.OneCollection == tableName && fieldNames.Contains(r.OneField ?? ""))
-        .ToListAsync();
+    var sourceRels = (await _reader.FindRelationsByOneAsync(tableName))
+        .Where(r => fieldNames.Contains(r.OneField ?? ""))
+        .ToList();
 
     if (sourceRels.Count == 0) return new();
 
-    var junctionTables = sourceRels.Select(r => r.ManyCollection).Distinct().ToList();
-    var allPartnerRels = await _db.RelationMetas
-        .Where(r => junctionTables.Contains(r.ManyCollection))
-        .ToListAsync();
+    // Partner relations for each junction table (unioned per table via the reader).
+    var allPartnerRels = new List<RelationMeta>();
+    foreach (var junctionTable in sourceRels.Select(r => r.ManyCollection).Distinct())
+      allPartnerRels.AddRange(await _reader.FindRelationsByManyAsync(junctionTable));
 
     var result = new Dictionary<string, M2mJunctionInfo>();
     foreach (var rel in sourceRels)
@@ -558,9 +552,9 @@ public class ItemsService
     if (o2mFields.Length == 0) return new();
 
     var fieldNames = o2mFields.Select(f => f.Name).ToHashSet();
-    var rels = await _db.RelationMetas
-        .Where(r => r.OneCollection == tableName && fieldNames.Contains(r.OneField ?? ""))
-        .ToListAsync();
+    var rels = (await _reader.FindRelationsByOneAsync(tableName))
+        .Where(r => fieldNames.Contains(r.OneField ?? ""))
+        .ToList();
 
     var result = new Dictionary<string, O2mRelationInfo>();
     foreach (var rel in rels)
@@ -583,10 +577,10 @@ public class ItemsService
     };
   }
 
-  private static void EnrichFileMetaWithUrl(string tableName, Dictionary<string, object?> dict)
+  private void EnrichFileMetaWithUrl(string tableName, Dictionary<string, object?> dict)
   {
     if (tableName == "file_metas" && dict.TryGetValue("filename_disk", out var fd) && fd is string filenameDisk)
-      dict["url"] = $"/uploads/images/{filenameDisk}";
+      dict["url"] = _fileUrls.BuildUrl(filenameDisk);
   }
 
   private static object? ParseRowId(Dictionary<string, object?> row, string key)
