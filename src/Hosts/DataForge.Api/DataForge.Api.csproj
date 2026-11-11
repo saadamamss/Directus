@@ -1,21 +1,25 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
+  <PropertyGroup>
+    <RootNamespace>DataForge.Api</RootNamespace>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
   <ItemGroup>
-    <ProjectReference Include="..\..\SharedKernel\DataForge.SharedKernel\DataForge.SharedKernel.csproj" />
-    <ProjectReference Include="..\..\Modules\Identity\DataForge.Identity\DataForge.Identity.csproj" />
-    <ProjectReference Include="..\..\Modules\Identity\DataForge.Identity.Contracts\DataForge.Identity.Contracts.csproj" />
-    <ProjectReference Include="..\..\Modules\DataModel\DataForge.DataModel\DataForge.DataModel.csproj" />
-    <ProjectReference Include="..\..\Modules\DataModel\DataForge.DataModel.Contracts\DataForge.DataModel.Contracts.csproj" />
-    <ProjectReference Include="..\..\Modules\Items\DataForge.Items\DataForge.Items.csproj" />
-    <ProjectReference Include="..\..\Modules\Items\DataForge.Items.Contracts\DataForge.Items.Contracts.csproj" />
-    <ProjectReference Include="..\..\Modules\Storage\DataForge.Storage\DataForge.Storage.csproj" />
-    <ProjectReference Include="..\..\Modules\Storage\DataForge.Storage.Contracts\DataForge.Storage.Contracts.csproj" />
+    <PackageReference Include="Asp.Versioning.Mvc" Version="8.1.0" />
+    <PackageReference Include="AspNetCoreRateLimit" Version="5.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.2" />
+    <PackageReference Include="Serilog.AspNetCore" Version="8.0.0" />
+    <PackageReference Include="Serilog.Sinks.File" Version="5.0.0" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
   </ItemGroup>
 
-  <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\SharedKernel\DataForge.SharedKernel\DataForge.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\Modules\Identity\DataForge.Identity.Contracts\DataForge.Identity.Contracts.csproj" />
+    <ProjectReference Include="..\..\Modules\Identity\DataForge.Identity\DataForge.Identity.csproj" />
+    <!-- Transitional (P3–P7): modules not yet moved to rooms live here. -->
+    <ProjectReference Include="..\..\..\DataForge.csproj" />
+  </ItemGroup>
 
 </Project>

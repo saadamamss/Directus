@@ -1,9 +1,9 @@
 using DataForge.SharedKernel;
-using DataForge.Users.DTOs;
+using DataForge.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
-namespace DataForge.Users;
+namespace DataForge.Identity;
 
 public class UsersService
 {

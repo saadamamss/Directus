@@ -5,6 +5,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>DataForge</RootNamespace>
+    <!-- Transitional (P3–P7): this project is a library consumed by src/Hosts/DataForge.Api. -->
+    <OutputType>Library</OutputType>
   </PropertyGroup>
 
   <!-- Migration period: the new modular-monolith projects live under src/ and tests/.
@@ -29,11 +31,12 @@
     <PackageReference Include="Serilog.AspNetCore" Version="8.0.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="5.0.0" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
-    <PackageReference Include="AutoMapper" Version="14.0.0" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="src\SharedKernel\DataForge.SharedKernel\DataForge.SharedKernel.csproj" />
+    <ProjectReference Include="src/SharedKernel/DataForge.SharedKernel/DataForge.SharedKernel.csproj" />
+    <ProjectReference Include="src/Modules/Identity/DataForge.Identity/DataForge.Identity.csproj" />
+    <ProjectReference Include="src\Modules\Identity\DataForge.Identity\DataForge.Identity.csproj" />
   </ItemGroup>
 
 </Project>

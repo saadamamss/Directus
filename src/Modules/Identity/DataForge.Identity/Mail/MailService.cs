@@ -1,10 +1,10 @@
-using DataForge.Config;
+using Microsoft.Extensions.Logging;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.Extensions.Options;
 using MimeKit;
 
-namespace DataForge.Mail;
+namespace DataForge.Identity;
 
 public class MailService
 {

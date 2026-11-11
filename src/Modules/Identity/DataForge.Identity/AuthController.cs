@@ -1,11 +1,12 @@
-using DataForge.Auth.DTOs;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using DataForge.Identity;
 using DataForge.SharedKernel;
-using DataForge.Users;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-namespace DataForge.Auth;
+namespace DataForge.Identity;
 
 [ApiController]
 [Route("api/v1/auth")]

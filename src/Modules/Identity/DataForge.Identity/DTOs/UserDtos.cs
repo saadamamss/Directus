@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace DataForge.Users.DTOs;
+namespace DataForge.Identity;
 
 public class UpdateUserDto
 {

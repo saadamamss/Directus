@@ -1,9 +1,9 @@
-using DataForge.Users;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Identity;
 
-namespace DataForge.Data;
+namespace DataForge.Identity;
 
-public static class DbSeeder
+public static class IdentitySeeder
 {
     public static async Task SeedAsync(IServiceProvider services)
     {

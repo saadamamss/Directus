@@ -2,16 +2,13 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
-using DataForge.Auth.DTOs;
+using DataForge.Identity;
 using DataForge.SharedKernel;
-using DataForge.Config;
-using DataForge.Mail;
-using DataForge.Users;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
-namespace DataForge.Auth;
+namespace DataForge.Identity;
 
 public class AuthService
 {

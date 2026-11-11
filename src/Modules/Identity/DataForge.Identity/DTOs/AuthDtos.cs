@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace DataForge.Auth.DTOs;
+namespace DataForge.Identity;
 
 public class RegisterDto
 {

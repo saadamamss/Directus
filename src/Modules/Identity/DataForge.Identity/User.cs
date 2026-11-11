@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 
-namespace DataForge.Users;
+namespace DataForge.Identity;
 
 public class User : IdentityUser
 {

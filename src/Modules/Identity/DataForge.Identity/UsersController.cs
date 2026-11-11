@@ -1,9 +1,9 @@
 using DataForge.SharedKernel;
-using DataForge.Users.DTOs;
+using DataForge.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-namespace DataForge.Users;
+namespace DataForge.Identity;
 
 [ApiController]
 [Route("api/v1/users")]
