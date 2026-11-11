@@ -1,6 +1,6 @@
-using DataForge.Collections;
-using DataForge.Fields;
-using DataForge.Relations;
+using DataForge.DataModel;
+using DataForge.DataModel;
+using DataForge.DataModel;
 using DataForge.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;

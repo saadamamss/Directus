@@ -1,5 +1,5 @@
-using DataForge.Fields;
-using DataForge.Fields.DTOs;
+using DataForge.DataModel;
+using DataForge.DataModel;
 
 namespace DataForge.Help;
 

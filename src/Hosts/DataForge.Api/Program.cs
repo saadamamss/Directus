@@ -1,18 +1,13 @@
 using Asp.Versioning;
 using DataForge;
 using DataForge.Api.Configuration;
-using DataForge.Common.DDL;
 using DataForge.Common.Filters;
 using DataForge.Common.Middleware;
-using DataForge.Common.QueryBuilder;
-using DataForge.Common.Sanitizer;
-using DataForge.Collections;
 using DataForge.Data;
-using DataForge.Fields;
+using DataForge.DataModel;
 using DataForge.Help;
 using DataForge.Identity;
 using DataForge.Items;
-using DataForge.Relations;
 using DataForge.SharedKernel;
 using DataForge.Storage;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -104,6 +99,10 @@ builder.Services.AddDbContext<IdentityDbContext>(options =>
 builder.Services.AddDbContext<StorageDbContext>(options =>
     options.UseNpgsql(connectionString, x => x.MigrationsHistoryTable(StorageDbContext.HistoryTable)));
 
+// DataModel room context — dedicated history table (room wall for migrations).
+builder.Services.AddDbContext<DataModelDbContext>(options =>
+    options.UseNpgsql(connectionString, x => x.MigrationsHistoryTable(DataModelDbContext.HistoryTable)));
+
 // ── Identity (room) ────────────────────────────────────────────
 builder.Services.AddIdentity<User, IdentityRole>(options =>
 {
@@ -177,16 +176,17 @@ builder.Services.AddScoped<MailService>();
 builder.Services.AddScoped<UploadService>();
 builder.Services.AddScoped<FoldersService>();
 
-// ── Transitional legacy services (moved room by room) ──────────
+// ── DataModel room services ────────────────────────────────────
 builder.Services.AddSingleton<IdentifierSanitizerService>();
 builder.Services.AddScoped<DdlService>();
+builder.Services.AddScoped<QueryBuilderService>();
 builder.Services.AddScoped<CollectionService>();
 builder.Services.AddScoped<FieldsService>();
-builder.Services.AddScoped<ItemsService>();
-builder.Services.AddScoped<QueryBuilderService>();
-builder.Services.AddScoped<HelpService>();
-builder.Services.AddScoped<FoldersService>();
 builder.Services.AddScoped<RelationsService>();
+
+// ── Transitional legacy services (moved room by room) ──────────
+builder.Services.AddScoped<ItemsService>();
+builder.Services.AddScoped<HelpService>();
 
 // ── Controllers (from legacy + moved rooms) ────────────────────
 builder.Services.AddControllers(options =>
@@ -195,7 +195,8 @@ builder.Services.AddControllers(options =>
 })
 .AddApplicationPart(typeof(LegacyHost).Assembly)      // transitional modules
 .AddApplicationPart(typeof(IdentityModule).Assembly)  // moved rooms
-.AddApplicationPart(typeof(StorageModule).Assembly);  // moved rooms
+.AddApplicationPart(typeof(StorageModule).Assembly)   // moved rooms
+.AddApplicationPart(typeof(DataModelModule).Assembly);// moved rooms
 
 // ── API Versioning ─────────────────────────────────────────────
 builder.Services.AddApiVersioning(options =>
@@ -282,7 +283,15 @@ using (var scope = app.Services.CreateScope())
         ["20261111020933_InitialStorage"],
         probeTable: "file_metas");
 
-    // 4. Seed roles + admin user (Identity room).
+    // 4. DataModel room context — baselined on existing DBs (migration risk #1).
+    var dataModelDb = sp.GetRequiredService<DataModelDbContext>();
+    await MigrationBaseline.EnsureAsync(
+        dataModelDb,
+        DataModelDbContext.HistoryTable,
+        ["20261111021911_InitialDataModel"],
+        probeTable: "collection_metas");
+
+    // 5. Seed roles + admin user (Identity room).
     await IdentitySeeder.SeedAsync(sp);
 }
 

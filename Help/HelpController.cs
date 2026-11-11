@@ -1,6 +1,6 @@
 using DataForge.SharedKernel;
-using DataForge.Fields;
-using DataForge.Fields.DTOs;
+using DataForge.DataModel;
+using DataForge.DataModel;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 

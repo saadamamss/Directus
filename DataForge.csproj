@@ -38,6 +38,7 @@
     <ProjectReference Include="src/Modules/Identity/DataForge.Identity/DataForge.Identity.csproj" />
     <ProjectReference Include="src\Modules\Identity\DataForge.Identity\DataForge.Identity.csproj" />
     <ProjectReference Include="src\Modules\Storage\DataForge.Storage\DataForge.Storage.csproj" />
+    <ProjectReference Include="src\Modules\DataModel\DataForge.DataModel\DataForge.DataModel.csproj" />
   </ItemGroup>
 
 </Project>

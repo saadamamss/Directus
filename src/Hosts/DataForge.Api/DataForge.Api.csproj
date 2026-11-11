@@ -18,6 +18,8 @@
     <ProjectReference Include="../../SharedKernel/DataForge.SharedKernel/DataForge.SharedKernel.csproj" />
     <ProjectReference Include="../../Modules/Identity/DataForge.Identity.Contracts/DataForge.Identity.Contracts.csproj" />
     <ProjectReference Include="../../Modules/Identity/DataForge.Identity/DataForge.Identity.csproj" />
+    <ProjectReference Include="../../Modules/DataModel/DataForge.DataModel.Contracts/DataForge.DataModel.Contracts.csproj" />
+    <ProjectReference Include="../../Modules/DataModel/DataForge.DataModel/DataForge.DataModel.csproj" />
     <ProjectReference Include="../../Modules/Storage/DataForge.Storage.Contracts/DataForge.Storage.Contracts.csproj" />
     <ProjectReference Include="../../Modules/Storage/DataForge.Storage/DataForge.Storage.csproj" />
     <!-- Transitional (P3–P7): modules not yet moved to rooms live here. -->
