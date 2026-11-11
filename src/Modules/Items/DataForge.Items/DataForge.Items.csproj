@@ -1,8 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <ProjectReference Include="..\DataForge.Items.Contracts\DataForge.Items.Contracts.csproj" />
-    <ProjectReference Include="..\..\..\SharedKernel\DataForge.SharedKernel\DataForge.SharedKernel.csproj" />
+    <ProjectReference Include="../DataForge.Items.Contracts/DataForge.Items.Contracts.csproj" />
+    <ProjectReference Include="../../../SharedKernel/DataForge.SharedKernel/DataForge.SharedKernel.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

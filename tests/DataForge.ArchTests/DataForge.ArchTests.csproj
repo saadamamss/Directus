@@ -21,16 +21,16 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Hosts\DataForge.Api\DataForge.Api.csproj" />
-    <ProjectReference Include="..\..\src\Modules\Identity\DataForge.Identity\DataForge.Identity.csproj" />
-    <ProjectReference Include="..\..\src\Modules\Identity\DataForge.Identity.Contracts\DataForge.Identity.Contracts.csproj" />
-    <ProjectReference Include="..\..\src\Modules\DataModel\DataForge.DataModel\DataForge.DataModel.csproj" />
-    <ProjectReference Include="..\..\src\Modules\DataModel\DataForge.DataModel.Contracts\DataForge.DataModel.Contracts.csproj" />
-    <ProjectReference Include="..\..\src\Modules\Items\DataForge.Items\DataForge.Items.csproj" />
-    <ProjectReference Include="..\..\src\Modules\Items\DataForge.Items.Contracts\DataForge.Items.Contracts.csproj" />
-    <ProjectReference Include="..\..\src\Modules\Storage\DataForge.Storage\DataForge.Storage.csproj" />
-    <ProjectReference Include="..\..\src\Modules\Storage\DataForge.Storage.Contracts\DataForge.Storage.Contracts.csproj" />
-    <ProjectReference Include="..\..\src\SharedKernel\DataForge.SharedKernel\DataForge.SharedKernel.csproj" />
+    <ProjectReference Include="../../src/Hosts/DataForge.Api/DataForge.Api.csproj" />
+    <ProjectReference Include="../../src/Modules/Identity/DataForge.Identity/DataForge.Identity.csproj" />
+    <ProjectReference Include="../../src/Modules/Identity/DataForge.Identity.Contracts/DataForge.Identity.Contracts.csproj" />
+    <ProjectReference Include="../../src/Modules/DataModel/DataForge.DataModel/DataForge.DataModel.csproj" />
+    <ProjectReference Include="../../src/Modules/DataModel/DataForge.DataModel.Contracts/DataForge.DataModel.Contracts.csproj" />
+    <ProjectReference Include="../../src/Modules/Items/DataForge.Items/DataForge.Items.csproj" />
+    <ProjectReference Include="../../src/Modules/Items/DataForge.Items.Contracts/DataForge.Items.Contracts.csproj" />
+    <ProjectReference Include="../../src/Modules/Storage/DataForge.Storage/DataForge.Storage.csproj" />
+    <ProjectReference Include="../../src/Modules/Storage/DataForge.Storage.Contracts/DataForge.Storage.Contracts.csproj" />
+    <ProjectReference Include="../../src/SharedKernel/DataForge.SharedKernel/DataForge.SharedKernel.csproj" />
   </ItemGroup>
 
 </Project>

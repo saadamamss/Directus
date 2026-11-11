@@ -15,11 +15,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\SharedKernel\DataForge.SharedKernel\DataForge.SharedKernel.csproj" />
-    <ProjectReference Include="..\..\Modules\Identity\DataForge.Identity.Contracts\DataForge.Identity.Contracts.csproj" />
-    <ProjectReference Include="..\..\Modules\Identity\DataForge.Identity\DataForge.Identity.csproj" />
+    <ProjectReference Include="../../SharedKernel/DataForge.SharedKernel/DataForge.SharedKernel.csproj" />
+    <ProjectReference Include="../../Modules/Identity/DataForge.Identity.Contracts/DataForge.Identity.Contracts.csproj" />
+    <ProjectReference Include="../../Modules/Identity/DataForge.Identity/DataForge.Identity.csproj" />
     <!-- Transitional (P3–P7): modules not yet moved to rooms live here. -->
-    <ProjectReference Include="..\..\..\DataForge.csproj" />
+    <ProjectReference Include="../../../DataForge.csproj" />
   </ItemGroup>
 
 </Project>

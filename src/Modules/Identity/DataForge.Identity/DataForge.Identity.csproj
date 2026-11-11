@@ -21,8 +21,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\SharedKernel\DataForge.SharedKernel\DataForge.SharedKernel.csproj" />
-    <ProjectReference Include="..\DataForge.Identity.Contracts\DataForge.Identity.Contracts.csproj" />
+    <ProjectReference Include="../../SharedKernel/DataForge.SharedKernel/DataForge.SharedKernel.csproj" />
+    <ProjectReference Include="../DataForge.Identity.Contracts/DataForge.Identity.Contracts.csproj" />
   </ItemGroup>
 
 </Project>
