@@ -1,0 +1,29 @@
+<Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/src/Hosts/">
+    <Project Path="src/Hosts/DataForge.Api/DataForge.Api.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/DataModel/">
+    <Project Path="src/Modules/DataModel/DataForge.DataModel.Contracts/DataForge.DataModel.Contracts.csproj" />
+    <Project Path="src/Modules/DataModel/DataForge.DataModel/DataForge.DataModel.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Identity/">
+    <Project Path="src/Modules/Identity/DataForge.Identity.Contracts/DataForge.Identity.Contracts.csproj" />
+    <Project Path="src/Modules/Identity/DataForge.Identity/DataForge.Identity.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Items/">
+    <Project Path="src/Modules/Items/DataForge.Items.Contracts/DataForge.Items.Contracts.csproj" />
+    <Project Path="src/Modules/Items/DataForge.Items/DataForge.Items.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Storage/">
+    <Project Path="src/Modules/Storage/DataForge.Storage.Contracts/DataForge.Storage.Contracts.csproj" />
+    <Project Path="src/Modules/Storage/DataForge.Storage/DataForge.Storage.csproj" />
+  </Folder>
+  <Folder Name="/src/SharedKernel/">
+    <Project Path="src/SharedKernel/DataForge.SharedKernel/DataForge.SharedKernel.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DataForge.ArchTests/DataForge.ArchTests.csproj" />
+  </Folder>
+</Solution>
