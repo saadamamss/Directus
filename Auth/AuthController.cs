@@ -1,5 +1,5 @@
 using DataForge.Auth.DTOs;
-using DataForge.Common.Models;
+using DataForge.SharedKernel;
 using DataForge.Users;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;

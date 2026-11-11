@@ -7,6 +7,13 @@
     <RootNamespace>DataForge</RootNamespace>
   </PropertyGroup>
 
+  <!-- Migration period: the new modular-monolith projects live under src/ and tests/.
+       Exclude them from this project's default compile globs (removed at P7 cutover). -->
+  <ItemGroup>
+    <Compile Remove="src/**/*.cs" />
+    <Compile Remove="tests/**/*.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Asp.Versioning.Mvc" Version="8.1.0" />
     <PackageReference Include="AspNetCoreRateLimit" Version="5.0.0" />
@@ -23,6 +30,10 @@
     <PackageReference Include="Serilog.Sinks.File" Version="5.0.0" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
     <PackageReference Include="AutoMapper" Version="14.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="src\SharedKernel\DataForge.SharedKernel\DataForge.SharedKernel.csproj" />
   </ItemGroup>
 
 </Project>

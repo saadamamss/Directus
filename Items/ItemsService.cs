@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Dapper;
-using DataForge.Common.Models;
+using DataForge.SharedKernel;
 using DataForge.Common.QueryBuilder;
 using DataForge.Common.Sanitizer;
 using DataForge.Collections;

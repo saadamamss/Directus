@@ -1,5 +1,5 @@
 using DataForge.Collections.DTOs;
-using DataForge.Common.Models;
+using DataForge.SharedKernel;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 

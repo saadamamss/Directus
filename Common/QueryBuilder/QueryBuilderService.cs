@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Dapper;
-using DataForge.Common.Models;
+using DataForge.SharedKernel;
 using DataForge.Common.Sanitizer;
 using Npgsql;
 

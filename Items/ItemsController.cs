@@ -1,7 +1,7 @@
 namespace DataForge.Items;
 
 using DataForge.Collections;
-using DataForge.Common.Models;
+using DataForge.SharedKernel;
 using DataForge.Data;
 using DataForge.Items.DTOs;
 using Microsoft.AspNetCore.Mvc;

@@ -1,4 +1,4 @@
-using DataForge.Common.Models;
+using DataForge.SharedKernel;
 using DataForge.Users.DTOs;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;

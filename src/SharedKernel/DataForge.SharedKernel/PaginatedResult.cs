@@ -1,4 +1,4 @@
-namespace DataForge.Common.Models;
+namespace DataForge.SharedKernel;
 
 public class PaginatedResult<T>
 {
