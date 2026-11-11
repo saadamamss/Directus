@@ -1,7 +1,6 @@
 using System.Text.Json.Serialization;
-using DataForge.Upload;
 
-namespace DataForge.Folders;
+namespace DataForge.Storage;
 
 public class FolderMeta
 {

@@ -37,6 +37,7 @@
     <ProjectReference Include="src/SharedKernel/DataForge.SharedKernel/DataForge.SharedKernel.csproj" />
     <ProjectReference Include="src/Modules/Identity/DataForge.Identity/DataForge.Identity.csproj" />
     <ProjectReference Include="src\Modules\Identity\DataForge.Identity\DataForge.Identity.csproj" />
+    <ProjectReference Include="src\Modules\Storage\DataForge.Storage\DataForge.Storage.csproj" />
   </ItemGroup>
 
 </Project>

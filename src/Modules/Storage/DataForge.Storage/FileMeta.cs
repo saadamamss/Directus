@@ -1,7 +1,6 @@
 using System.Text.Json.Serialization;
-using DataForge.Folders;
 
-namespace DataForge.Upload;
+namespace DataForge.Storage;
 
 public class FileMeta
 {

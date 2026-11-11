@@ -1,14 +1,15 @@
-using DataForge.Data;
-using DataForge.Folders.DTOs;
+using Microsoft.AspNetCore.Http;
+using DataForge.Storage;
+using DataForge.Storage;
 using Microsoft.EntityFrameworkCore;
 
-namespace DataForge.Folders;
+namespace DataForge.Storage;
 
 public class FoldersService
 {
-    private readonly AppDbContext _db;
+    private readonly StorageDbContext _db;
 
-    public FoldersService(AppDbContext db)
+    public FoldersService(StorageDbContext db)
     {
         _db = db;
     }

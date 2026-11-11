@@ -1,9 +1,9 @@
 using DataForge.SharedKernel;
-using DataForge.Folders.DTOs;
+using DataForge.Storage;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-namespace DataForge.Folders;
+namespace DataForge.Storage;
 
 [ApiController]
 [Route("api/v1/folders")]

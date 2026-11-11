@@ -1,4 +1,4 @@
-namespace DataForge.Folders.DTOs;
+namespace DataForge.Storage;
 
 public class CreateFolderDto
 {

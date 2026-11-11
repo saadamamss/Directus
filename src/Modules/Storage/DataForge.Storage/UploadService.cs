@@ -1,19 +1,22 @@
-using DataForge.Data;
+using Microsoft.Extensions.Logging;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using DataForge.Storage;
 using Microsoft.EntityFrameworkCore;
 
-namespace DataForge.Upload;
+namespace DataForge.Storage;
 
 public class UploadService
 {
     private readonly IWebHostEnvironment _env;
     private readonly ILogger<UploadService> _logger;
-    private readonly AppDbContext _db;
+    private readonly StorageDbContext _db;
 
     private static readonly string[] AllowedImageTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
     private const long MaxImageSize = 5 * 1024 * 1024; // 5MB
     private const long MaxFileSize = 10 * 1024 * 1024; // 10MB
 
-    public UploadService(IWebHostEnvironment env, ILogger<UploadService> logger, AppDbContext db)
+    public UploadService(IWebHostEnvironment env, ILogger<UploadService> logger, StorageDbContext db)
     {
         _env = env;
         _logger = logger;
