@@ -24,8 +24,6 @@
     <ProjectReference Include="../../Modules/Storage/DataForge.Storage/DataForge.Storage.csproj" />
     <ProjectReference Include="../../Modules/Items/DataForge.Items.Contracts/DataForge.Items.Contracts.csproj" />
     <ProjectReference Include="../../Modules/Items/DataForge.Items/DataForge.Items.csproj" />
-    <!-- Transitional (P3–P7): modules not yet moved to rooms live here. -->
-    <ProjectReference Include="../../../DataForge.csproj" />
   </ItemGroup>
 
 </Project>

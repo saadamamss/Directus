@@ -1,4 +1,4 @@
-using DataForge.Data;
+using DataForge.DataModel;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,9 +8,9 @@ namespace DataForge.Health;
 [Route("api/v1/health")]
 public class HealthController : ControllerBase
 {
-    private readonly AppDbContext _db;
+    private readonly DataModelDbContext _db;
 
-    public HealthController(AppDbContext db)
+    public HealthController(DataModelDbContext db)
     {
         _db = db;
     }

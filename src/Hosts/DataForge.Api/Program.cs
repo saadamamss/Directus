@@ -1,9 +1,7 @@
 using Asp.Versioning;
-using DataForge;
 using DataForge.Api.Configuration;
 using DataForge.Common.Filters;
 using DataForge.Common.Middleware;
-using DataForge.Data;
 using DataForge.DataModel;
 using DataForge.DataModel.Contracts;
 using DataForge.Help;
@@ -88,10 +86,6 @@ builder.Services.AddCors(options =>
 
 // ── Database ───────────────────────────────────────────────────
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
-
-// Transitional: legacy context owns meta tables until the DataModel room (P5).
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(connectionString));
 
 // Identity room context — dedicated history table (room wall for migrations).
 builder.Services.AddDbContext<IdentityDbContext>(options =>
@@ -194,15 +188,14 @@ builder.Services.AddScoped<IFileUrlBuilder, FileUrlBuilder>();         // wall d
 // ── Items room services ────────────────────────────────────────
 builder.Services.AddScoped<ItemsService>();
 
-// ── Transitional legacy services (moved room by room) ──────────
+// ── Host services ──────────────────────────────────────────────
 builder.Services.AddScoped<HelpService>();
 
-// ── Controllers (from legacy + moved rooms) ────────────────────
+// ── Controllers ────────────────────────────────────────────────
 builder.Services.AddControllers(options =>
 {
     options.Filters.Add<GlobalExceptionFilter>();
 })
-.AddApplicationPart(typeof(LegacyHost).Assembly)      // transitional modules
 .AddApplicationPart(typeof(IdentityModule).Assembly)  // moved rooms
 .AddApplicationPart(typeof(StorageModule).Assembly)   // moved rooms
 .AddApplicationPart(typeof(DataModelModule).Assembly) // moved rooms
@@ -221,25 +214,6 @@ builder.Services.AddSwaggerGen();
 
 // ── HTTP Context ───────────────────────────────────────────────
 builder.Services.AddHttpContextAccessor();
-
-// ── Transitional wwwroot resolution ────────────────────────────
-// Uploads live in the legacy project's wwwroot until Storage owns serving (P4/P7).
-var wwwRoot = FindWwwRoot(builder.Environment.ContentRootPath);
-if (wwwRoot is not null)
-    builder.Environment.WebRootPath = wwwRoot;
-
-static string? FindWwwRoot(string start)
-{
-    var dir = new DirectoryInfo(start);
-    while (dir is not null)
-    {
-        var candidate = Path.Combine(dir.FullName, "wwwroot");
-        if (Directory.Exists(candidate))
-            return candidate;
-        dir = dir.Parent;
-    }
-    return null;
-}
 
 var app = builder.Build();
 
@@ -273,11 +247,7 @@ using (var scope = app.Services.CreateScope())
 {
     var sp = scope.ServiceProvider;
 
-    // 1. Legacy context owns meta tables until the DataModel room (P5).
-    var legacyDb = sp.GetRequiredService<AppDbContext>();
-    await legacyDb.Database.MigrateAsync();
-
-    // 2. Identity room context — baselined on existing DBs (migration risk #1).
+    // 1. Identity room context — baselined on existing DBs (migration risk #1).
     var identityDb = sp.GetRequiredService<IdentityDbContext>();
     await MigrationBaseline.EnsureAsync(
         identityDb,
@@ -285,7 +255,7 @@ using (var scope = app.Services.CreateScope())
         ["20261111015832_InitialIdentity"],
         probeTable: "users");
 
-    // 3. Storage room context — baselined on existing DBs (migration risk #1).
+    // 2. Storage room context — baselined on existing DBs (migration risk #1).
     var storageDb = sp.GetRequiredService<StorageDbContext>();
     await MigrationBaseline.EnsureAsync(
         storageDb,
@@ -293,7 +263,7 @@ using (var scope = app.Services.CreateScope())
         ["20261111020933_InitialStorage"],
         probeTable: "file_metas");
 
-    // 4. DataModel room context — baselined on existing DBs (migration risk #1).
+    // 3. DataModel room context — baselined on existing DBs (migration risk #1).
     var dataModelDb = sp.GetRequiredService<DataModelDbContext>();
     await MigrationBaseline.EnsureAsync(
         dataModelDb,
@@ -301,7 +271,7 @@ using (var scope = app.Services.CreateScope())
         ["20261111021911_InitialDataModel"],
         probeTable: "collection_metas");
 
-    // 5. Seed roles + admin user (Identity room).
+    // 4. Seed roles + admin user (Identity room).
     await IdentitySeeder.SeedAsync(sp);
 }
 
