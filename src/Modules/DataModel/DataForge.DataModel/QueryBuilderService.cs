@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using System.Text.Json;
 using Dapper;
@@ -11,30 +12,55 @@ public class QueryBuilderService : IDynamicTableStore
 {
     private readonly string _connectionString;
     private readonly IdentifierSanitizerService _sanitizer;
+    private readonly FilterSqlGenerator _filters;
 
-    public QueryBuilderService(IConfiguration configuration, IdentifierSanitizerService sanitizer)
+    public QueryBuilderService(
+        IConfiguration configuration,
+        IdentifierSanitizerService sanitizer,
+        FilterSqlGenerator filters)
     {
         _connectionString = configuration.GetConnectionString("DefaultConnection")!;
         _sanitizer = sanitizer;
+        _filters = filters;
     }
 
     // ── Find Many ──────────────────────────────────────────────
     public async Task<PaginatedResult<Dictionary<string, object?>>> FindManyAsync(
-        string tableName, int page, int limit)
+        string tableName, int page, int limit,
+        FilterNode? filter = null, string? search = null)
     {
         var safe = _sanitizer.Sanitize(tableName, "table name");
         limit = Math.Min(limit, 100);
         page = Math.Max(page, 1);
         var offset = (page - 1) * limit;
 
+        var compiled = await _filters.BuildAsync(safe, filter, search);
+        var where = compiled.Where is null ? string.Empty : $" WHERE {compiled.Where}";
+
+        compiled.Parameters.Add("Limit", limit);
+        compiled.Parameters.Add("Offset", offset);
+
         using var connection = new NpgsqlConnection(_connectionString);
 
-        var rows = await connection.QueryAsync(
-            $"SELECT * FROM \"{safe}\" ORDER BY id DESC LIMIT @Limit OFFSET @Offset",
-            new { Limit = limit, Offset = offset });
+        IEnumerable<dynamic> rows;
+        int count;
 
-        var count = await connection.ExecuteScalarAsync<int>(
-            $"SELECT COUNT(*) FROM \"{safe}\"");
+        try
+        {
+            rows = await connection.QueryAsync(
+                $"SELECT t.* FROM \"{safe}\" t{where} ORDER BY t.\"id\" DESC LIMIT @Limit OFFSET @Offset",
+                compiled.Parameters);
+
+            count = await connection.ExecuteScalarAsync<int>(
+                $"SELECT COUNT(*) FROM \"{safe}\" t{where}",
+                compiled.Parameters);
+        }
+        catch (PostgresException ex) when (ex.SqlState is "42703" or "22P02" or "42883")
+        {
+            // Undefined column / bad literal / operator mismatch → the filter is invalid,
+            // not the server. Surfaces as 400 instead of a raw 500.
+            throw new BadHttpRequestException($"Invalid filter: {ex.MessageText}");
+        }
 
         var items = rows
             .Select(row => (IDictionary<string, object?>)row)

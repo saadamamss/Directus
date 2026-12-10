@@ -25,8 +25,9 @@ public class ItemsController : ControllerBase
         [FromQuery] QueryItemsDto query)
     {
         var collectionMeta = await ResolveCollection(collection);
+        var filter = FilterParser.Parse(Request.Query);
         var items = await _itemsService.FindManyAsync(
-            collectionMeta.TableName, query, collectionMeta.Fields.ToArray());
+            collectionMeta.TableName, query, collectionMeta.Fields.ToArray(), filter);
         return Ok(ApiResponse<object>.Ok(items));
     }
 

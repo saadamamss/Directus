@@ -35,10 +35,11 @@ public class ItemsService
   }
 
   public async Task<PaginatedResult<Dictionary<string, object?>>> FindManyAsync(
-      string tableName, QueryItemsDto query, FieldMeta[] fieldsMeta)
+      string tableName, QueryItemsDto query, FieldMeta[] fieldsMeta, FilterNode? filter = null)
   {
     var m2mMap = await LoadM2mJunctionMap(tableName, fieldsMeta);
-    var result = await _qb.FindManyAsync(tableName, query.Page ?? 1, query.Limit ?? 20);
+    var result = await _qb.FindManyAsync(
+        tableName, query.Page ?? 1, query.Limit ?? 20, filter, query.Search);
     var items = result.Items.ToList();
     for (var i = 0; i < items.Count; i++)
       items[i] = await ResolveRelations(tableName, items[i], query.Fields, fieldsMeta, m2mMap);

@@ -9,7 +9,9 @@ namespace DataForge.DataModel.Contracts;
 /// </summary>
 public interface IDynamicTableStore
 {
-    Task<PaginatedResult<Dictionary<string, object?>>> FindManyAsync(string tableName, int page, int limit);
+    Task<PaginatedResult<Dictionary<string, object?>>> FindManyAsync(
+        string tableName, int page, int limit,
+        FilterNode? filter = null, string? search = null);
 
     Task<Dictionary<string, object?>> FindOneAsync(string tableName, string id);
 

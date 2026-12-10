@@ -11,4 +11,6 @@ public class QueryItemsDto
     public int? Limit {get; set;} = 20;
 
     public string? Fields { get; set; }
+
+    public string? Search { get; set; }
 }

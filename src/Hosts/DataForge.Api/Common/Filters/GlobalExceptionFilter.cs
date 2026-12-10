@@ -23,6 +23,7 @@ public class GlobalExceptionFilter : IExceptionFilter
         var (statusCode, message, code) = context.Exception switch
         {
             KeyNotFoundException ex => (404, ex.Message, AppCodes.NotFound),
+            BadHttpRequestException ex => (400, ex.Message, AppCodes.ValidationError),
             InvalidOperationException ex => (409, ex.Message, AppCodes.Conflict),
             ArgumentException ex => (400, ex.Message, AppCodes.ValidationError),
             UnauthorizedAccessException ex => (403, ex.Message, AppCodes.Forbidden),

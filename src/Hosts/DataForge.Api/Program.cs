@@ -175,6 +175,7 @@ builder.Services.AddScoped<FoldersService>();
 // ── DataModel room services ────────────────────────────────────
 builder.Services.AddSingleton<IdentifierSanitizerService>();
 builder.Services.AddScoped<DdlService>();
+builder.Services.AddScoped<FilterSqlGenerator>();                     // wall door: filter → SQL compiler
 builder.Services.AddScoped<QueryBuilderService>();
 builder.Services.AddScoped<IDynamicTableStore, QueryBuilderService>(); // wall door: dynamic tables
 builder.Services.AddScoped<IDataModelReader, DataModelReader>();       // wall door: meta reads
