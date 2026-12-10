@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using DataForge.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,6 +13,56 @@ public class DdlService
     {
         _db = db;
         _sanitizer = sanitizer;
+    }
+
+    /// <summary>Raw PostgreSQL types a caller may supply, beyond the <see cref="FieldType"/> enum.</summary>
+    private static readonly HashSet<string> AllowedRawSqlTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "text", "integer", "bigint", "smallint", "boolean", "uuid",
+        "date", "timestamp", "timestamptz", "numeric", "real",
+        "double precision", "json", "jsonb",
+        "character varying", "varchar"
+    };
+
+    /// <summary>
+    /// Anchored parameterised forms only: <c>varchar(n)</c> / <c>character varying(n)</c>
+    /// and <c>numeric(p[,s])</c>. Anything appended after the closing paren is rejected,
+    /// so the value can be interpolated into DDL without escaping SQL syntax.
+    /// </summary>
+    private static readonly Regex ParameterizedSqlType = new(
+        @"^(?:varchar|character\s+varying)\s*\(\s*\d{1,5}\s*\)$|^numeric\s*\(\s*\d{1,5}\s*(?:,\s*\d{1,5}\s*)?\)$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>
+    /// Validates a caller-supplied raw SQL type before it is interpolated into DDL and
+    /// returns the canonical upper-case form. Throws <see cref="ArgumentException"/>
+    /// (mapped to HTTP 400) for anything outside the whitelist.
+    /// </summary>
+    public static string ResolveRawSqlType(string rawType, int? maxLength = null)
+    {
+        var trimmed = rawType?.Trim() ?? string.Empty;
+        if (trimmed.Length == 0)
+            throw new ArgumentException("Field type is required");
+
+        if (ParameterizedSqlType.IsMatch(trimmed))
+            return trimmed.ToUpperInvariant();
+
+        if (!AllowedRawSqlTypes.Contains(trimmed))
+            throw new ArgumentException($"Unsupported field type: \"{trimmed}\"");
+
+        if (trimmed.Equals("character varying", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("varchar", StringComparison.OrdinalIgnoreCase))
+        {
+            if (maxLength.HasValue)
+            {
+                if (maxLength.Value <= 0 || maxLength.Value > 10_485_760)
+                    throw new ArgumentException($"Invalid max length: {maxLength.Value}");
+                return $"VARCHAR({maxLength.Value})";
+            }
+            return "VARCHAR(255)";
+        }
+
+        return trimmed.ToUpperInvariant();
     }
 
     public async Task<int> CreateTableAsync(string tableName, string pkType = "auto-increment")
@@ -55,33 +106,7 @@ public class DdlService
         }
         else
         {
-            var lower = fieldTypeStr.ToLowerInvariant();
-
-            // Whitelist of allowed raw PostgreSQL types
-            var allowedRawTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            {
-                "text", "integer", "bigint", "smallint", "boolean", "uuid",
-                "date", "timestamp", "timestamptz", "numeric", "real",
-                "double precision", "json", "jsonb",
-                "character varying", "varchar"
-            };
-
-            if (lower.StartsWith("varchar(") || lower.StartsWith("character varying(")
-                || lower.StartsWith("numeric("))
-            {
-                // Allow parameterized types like VARCHAR(100), NUMERIC(10,2)
-                dbType = fieldTypeStr.ToUpperInvariant();
-            }
-            else if (allowedRawTypes.Contains(lower))
-            {
-                dbType = lower == "character varying"
-                    ? (maxLength.HasValue ? $"VARCHAR({maxLength.Value})" : "VARCHAR(255)")
-                    : fieldTypeStr.ToUpperInvariant();
-            }
-            else
-            {
-                throw new ArgumentException($"Unsupported field type: \"{fieldTypeStr}\"");
-            }
+            dbType = ResolveRawSqlType(fieldTypeStr, maxLength);
         }
 
         var sql = $"ALTER TABLE \"{safeTable}\" ADD COLUMN IF NOT EXISTS \"{safeColumn}\" {dbType}";
@@ -158,7 +183,8 @@ public class DdlService
         string? newDefault = null,
         bool? isUnique = null,
         bool? isIndexed = null,
-        bool newIndex = false)
+        bool newIndex = false,
+        bool changeDefault = false)
     {
         var safeTable = _sanitizer.Sanitize(tableName, "table name");
         var safeColumn = _sanitizer.Sanitize(columnName, "column name");
@@ -166,13 +192,16 @@ public class DdlService
 
         if (!string.IsNullOrEmpty(newType))
         {
-            var sql = $"ALTER TABLE \"{safeTable}\" ALTER COLUMN \"{safeColumn}\" TYPE {newType}";
+            var safeType = ResolveRawSqlType(newType);
+            var sql = $"ALTER TABLE \"{safeTable}\" ALTER COLUMN \"{safeColumn}\" TYPE {safeType}";
             result += await _db.Database.ExecuteSqlRawAsync(sql);
         }
 
-        if (!string.IsNullOrEmpty(newDefault))
+        if (changeDefault)
         {
-            var sql = $"ALTER TABLE \"{safeTable}\" ALTER COLUMN \"{safeColumn}\" SET DEFAULT '{newDefault}'";
+            var sql = string.IsNullOrEmpty(newDefault)
+                ? $"ALTER TABLE \"{safeTable}\" ALTER COLUMN \"{safeColumn}\" DROP DEFAULT"
+                : $"ALTER TABLE \"{safeTable}\" ALTER COLUMN \"{safeColumn}\" SET DEFAULT {ToSqlDefault(newDefault)}";
             result += await _db.Database.ExecuteSqlRawAsync(sql);
         }
 
@@ -226,6 +255,23 @@ public class DdlService
             .SqlQueryRaw<bool>("SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_schema = 'public' AND table_name = {0}) AS \"Value\"", safe)
             .FirstAsync();
         return result;
+    }
+
+    /// <summary>Quotes a value as a PostgreSQL string literal (single quotes doubled).</summary>
+    private static string ToSqlLiteral(string value) => "'" + value.Replace("'", "''") + "'";
+
+    /// <summary>
+    /// The only SQL expressions accepted as a column default on update. Everything else
+    /// is sent as a quoted literal, which keeps user input out of the DDL grammar.
+    /// </summary>
+    private static readonly Regex SqlDefaultExpression = new(
+        @"^(?:CURRENT_DATE|CURRENT_TIMESTAMP|LOCALTIMESTAMP|now\(\)|gen_random_uuid\(\))$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static string ToSqlDefault(string value)
+    {
+        var trimmed = value.Trim();
+        return SqlDefaultExpression.IsMatch(trimmed) ? trimmed : ToSqlLiteral(value);
     }
 
     private static string PkTypeToDbType(string pkType) => pkType switch

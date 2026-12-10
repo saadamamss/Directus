@@ -457,7 +457,8 @@ public class FieldsService
                     defaultChanged ? newDefault : null,
                     dto.Schema.IsUnique,
                     dto.Schema.IsIndexed,
-                    dto.Schema.IsIndexed ?? false);
+                    dto.Schema.IsIndexed ?? false,
+                    changeDefault: defaultChanged);
             }
         }
 
