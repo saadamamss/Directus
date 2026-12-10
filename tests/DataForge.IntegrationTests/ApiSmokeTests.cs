@@ -35,6 +35,16 @@ public sealed class ApiSmokeTests
     }
 
     [Fact]
+    public async Task Items_require_authentication()
+    {
+        using var client = _api.CreateAnonymousClient();
+
+        var response = await client.GetAsync("/api/v1/items/any_collection");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Authenticated_client_can_list_collections()
     {
         var response = await _api.Client.GetAsync("/api/v1/collections");

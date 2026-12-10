@@ -4,10 +4,12 @@ using DataForge.DataModel;
 using DataForge.DataModel.Contracts;
 using DataForge.Items.DTOs;
 using DataForge.SharedKernel;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 [ApiController]
 [Route("api/v1/items")]
+[Authorize]
 public class ItemsController : ControllerBase
 {
     private readonly IDataModelReader _reader;
