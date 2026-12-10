@@ -25,5 +25,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/DataForge.ArchTests/DataForge.ArchTests.csproj" />
+    <Project Path="tests/DataForge.IntegrationTests/DataForge.IntegrationTests.csproj" />
   </Folder>
 </Solution>

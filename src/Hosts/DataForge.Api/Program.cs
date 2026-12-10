@@ -280,3 +280,6 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.Run();
+
+// Exposed for WebApplicationFactory<Program> in the integration test project.
+public partial class Program { }

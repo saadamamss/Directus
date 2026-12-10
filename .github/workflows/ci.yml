@@ -1,0 +1,55 @@
+name: backend-ci
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: pass1234
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # The solution uses .slnx (SDK 10) while the runtime is net8.0.
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Restore
+        run: dotnet restore DataForge.slnx
+
+      - name: Build
+        run: dotnet build DataForge.slnx --no-restore -c Release
+
+      - name: Architecture walls
+        run: dotnet test tests/DataForge.ArchTests/DataForge.ArchTests.csproj --no-build -c Release --logger "console;verbosity=normal"
+
+      - name: Integration tests (real PostgreSQL)
+        run: dotnet test tests/DataForge.IntegrationTests/DataForge.IntegrationTests.csproj --no-build -c Release --logger "console;verbosity=normal"
+        env:
+          ConnectionStrings__DefaultConnection: "Host=localhost;Database=DataForgeDB;Username=postgres;Password=pass1234;"
