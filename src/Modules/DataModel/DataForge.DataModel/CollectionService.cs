@@ -188,28 +188,112 @@ public class CollectionService
 
         if (collection == null) throw new KeyNotFoundException("Collection not found.");
 
-        var m2mFields = await _db.FieldMetas
-            .Where(f => f.CollectionId == collectionId && (f.Special == "m2m" || f.Special == "files"))
+        var fields = await _db.FieldMetas
+            .Where(f => f.CollectionId == collectionId)
             .ToListAsync();
 
-        var fieldNames = m2mFields.Select(f => f.Name).ToHashSet();
-        var m2mRelations = await _db.RelationMetas
-            .Where(r => r.OneCollection == collection.TableName && fieldNames.Contains(r.OneField ?? ""))
+        var o2mFieldNames = fields.Where(f => f.Special == "o2m").Select(f => f.Name).ToHashSet();
+        var m2mFieldNames = fields
+            .Where(f => f.Special == "m2m" || f.Special == "files")
+            .Select(f => f.Name)
+            .ToHashSet();
+
+        // All relation rows touching this collection, in either direction.
+        var relations = await _db.RelationMetas
+            .Where(r => r.ManyCollection == collection.TableName
+                     || r.OneCollection == collection.TableName)
             .ToListAsync();
-        var junctionTables = m2mRelations
+
+        var ownO2mRelations = new List<RelationMeta>();
+        var ownM2mRelations = new List<RelationMeta>();
+        var incomingRelations = new List<RelationMeta>();
+
+        // Classify the "one side" rows. Own o2m/m2m/files aliases are safe to
+        // tear down; anything else means another collection still points here.
+        foreach (var rel in relations.Where(r =>
+                     r.ManyCollection != collection.TableName
+                     && r.OneCollection == collection.TableName))
+        {
+            if (rel.OneField != null && m2mFieldNames.Contains(rel.OneField))
+            {
+                ownM2mRelations.Add(rel);
+                continue;
+            }
+
+            if (rel.OneField != null && o2mFieldNames.Contains(rel.OneField))
+            {
+                // An own o2m always has a system-created hidden m2o counterpart
+                // on the child collection. A visible m2o there belongs to the
+                // other collection (m2o + correspondingField), i.e. incoming.
+                var childCollection = await _db.CollectionMetas
+                    .FirstOrDefaultAsync(c => c.TableName == rel.ManyCollection);
+                var childField = childCollection == null
+                    ? null
+                    : await _db.FieldMetas.FirstOrDefaultAsync(f =>
+                        f.CollectionId == childCollection.Id
+                        && f.Name == rel.ManyField
+                        && f.Special == "m2o");
+
+                if (childField == null || childField.Hidden)
+                {
+                    ownO2mRelations.Add(rel);
+                    continue;
+                }
+            }
+
+            incomingRelations.Add(rel);
+        }
+
+        // Fail before any DDL: half-applied schema drops are worse than a clear
+        // conflict telling the user which relation fields to remove first.
+        if (incomingRelations.Count > 0)
+        {
+            var sources = string.Join(", ", incomingRelations
+                .Select(r => $"\"{r.ManyCollection}.{r.ManyField}\"")
+                .Distinct());
+            throw new InvalidOperationException(
+                $"Collection \"{collection.Name}\" is referenced by {sources}. " +
+                "Remove those relation fields before deleting the collection.");
+        }
+
+        // o2m fields: the real FK column and the hidden m2o field live on the
+        // child collection, so both must be removed before the parent table goes.
+        foreach (var rel in ownO2mRelations)
+        {
+            await _ddl.DropColumnAsync(rel.ManyCollection, rel.ManyField);
+
+            var childCollection = await _db.CollectionMetas
+                .FirstOrDefaultAsync(c => c.TableName == rel.ManyCollection);
+            if (childCollection != null)
+            {
+                var hiddenChildField = await _db.FieldMetas
+                    .FirstOrDefaultAsync(f => f.CollectionId == childCollection.Id
+                        && f.Name == rel.ManyField
+                        && f.Special == "m2o"
+                        && f.Hidden == true);
+                if (hiddenChildField != null)
+                    _db.FieldMetas.Remove(hiddenChildField);
+            }
+        }
+
+        // m2m / files: each owned alias points at a junction table. Drop the
+        // junction (its FKs block the parent drop) and all of its relation rows.
+        var junctionTables = ownM2mRelations
             .Select(r => r.ManyCollection)
             .Distinct()
             .ToList();
 
-        foreach (var jt in junctionTables.Distinct())
+        foreach (var junctionTable in junctionTables)
         {
-            var rels = await _db.RelationMetas
-                .Where(r => r.ManyCollection == jt)
+            var junctionRelations = await _db.RelationMetas
+                .Where(r => r.ManyCollection == junctionTable)
                 .ToListAsync();
-            _db.RelationMetas.RemoveRange(rels);
+            _db.RelationMetas.RemoveRange(junctionRelations);
 
-            await _ddl.DropTableAsync(jt);
+            await _ddl.DropTableAsync(junctionTable);
         }
+
+        _db.RelationMetas.RemoveRange(relations);
 
         await _ddl.DropTableAsync(collection.TableName);
         _db.CollectionMetas.Remove(collection);
