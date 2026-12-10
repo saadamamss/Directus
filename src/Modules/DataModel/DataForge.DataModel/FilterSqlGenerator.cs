@@ -16,24 +16,20 @@ namespace DataForge.DataModel;
 /// </summary>
 public sealed class FilterSqlGenerator
 {
-    private readonly DataModelDbContext _db;
+    private readonly DataModelReader _reader;
     private readonly IdentifierSanitizerService _sanitizer;
 
-    public FilterSqlGenerator(DataModelDbContext db, IdentifierSanitizerService sanitizer)
+    public FilterSqlGenerator(DataModelReader reader, IdentifierSanitizerService sanitizer)
     {
-        _db = db;
+        _reader = reader;
         _sanitizer = sanitizer;
     }
 
     public async Task<FilterSqlResult> BuildAsync(string tableName, FilterNode? filter, string? search)
     {
-        var collections = await _db.CollectionMetas
-            .Include(c => c.Fields)
-            .AsNoTracking()
-            .ToListAsync();
-        var relations = await _db.RelationMetas.AsNoTracking().ToListAsync();
+        var snapshot = await _reader.GetSnapshotAsync();
 
-        var compiler = new Compiler(collections, relations, _sanitizer);
+        var compiler = new Compiler(snapshot.Collections, snapshot.Relations, _sanitizer);
         var where = compiler.Build(tableName, filter, search);
         return new FilterSqlResult(where, compiler.Parameters);
     }
@@ -48,7 +44,7 @@ internal sealed class Compiler
         ["_eq", "_neq", "_lt", "_lte", "_gt", "_gte"];
 
     private readonly Dictionary<string, CollectionMeta> _byTable;
-    private readonly List<RelationMeta> _relations;
+    private readonly IReadOnlyList<RelationMeta> _relations;
     private readonly IdentifierSanitizerService _san;
 
     public DynamicParameters Parameters { get; } = new();
@@ -57,8 +53,8 @@ internal sealed class Compiler
     private int _aliasCounter;
 
     public Compiler(
-        List<CollectionMeta> collections,
-        List<RelationMeta> relations,
+        IReadOnlyList<CollectionMeta> collections,
+        IReadOnlyList<RelationMeta> relations,
         IdentifierSanitizerService sanitizer)
     {
         _san = sanitizer;

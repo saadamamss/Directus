@@ -41,8 +41,7 @@ public class ItemsService
     var result = await _qb.FindManyAsync(
         tableName, query.Page ?? 1, query.Limit ?? 20, filter, query.Search);
     var items = result.Items.ToList();
-    for (var i = 0; i < items.Count; i++)
-      items[i] = await ResolveRelations(tableName, items[i], query.Fields, fieldsMeta, m2mMap);
+    await ResolveRelationsBatchAsync(tableName, items, query.Fields, fieldsMeta, m2mMap);
     result.Items = items;
     return result;
   }
@@ -293,21 +292,25 @@ public class ItemsService
     }
 
     // Filter root row to only explicitly requested non-relation fields
-    if (!string.IsNullOrWhiteSpace(fields))
-    {
-      var topLevelFields = ParseTopLevelFields(fields);
-      if (topLevelFields != null && !topLevelFields.Contains("*"))
-      {
-        var relationNames = fieldsMeta.Where(f => f.Special != null).Select(f => f.Name).ToHashSet();
-        var keysToRemove = row.Keys
-            .Where(k => !relationNames.Contains(k) && !topLevelFields.Contains(k) && !topLevelFields.Contains(k.ToLowerInvariant()))
-            .ToList();
-        foreach (var k in keysToRemove)
-          row.Remove(k);
-      }
-    }
+    TrimToRequestedFields(row, fields, fieldsMeta);
 
     return row;
+  }
+
+  private static void TrimToRequestedFields(
+      Dictionary<string, object?> row, string? fields, FieldMeta[] fieldsMeta)
+  {
+    if (string.IsNullOrWhiteSpace(fields)) return;
+
+    var topLevelFields = ParseTopLevelFields(fields);
+    if (topLevelFields == null || topLevelFields.Contains("*")) return;
+
+    var relationNames = fieldsMeta.Where(f => f.Special != null).Select(f => f.Name).ToHashSet();
+    var keysToRemove = row.Keys
+        .Where(k => !relationNames.Contains(k) && !topLevelFields.Contains(k) && !topLevelFields.Contains(k.ToLowerInvariant()))
+        .ToList();
+    foreach (var k in keysToRemove)
+      row.Remove(k);
   }
 
   private static HashSet<string>? ParseTopLevelFields(string? fields)
@@ -320,6 +323,370 @@ public class ItemsService
       names.Add(dot >= 0 ? part[..dot] : part);
     }
     return names;
+  }
+
+  // ── Batch relation resolution (FindMany) ────────────────────────
+  // Same semantics as ResolveRelations, but one query per relation field
+  // (grouped IN) instead of one query per row. FindOne keeps the per-row path.
+  private async Task ResolveRelationsBatchAsync(
+      string tableName, List<Dictionary<string, object?>> rows, string? fields,
+      FieldMeta[] fieldsMeta, Dictionary<string, M2mJunctionInfo> m2mMap)
+  {
+    if (rows.Count == 0) return;
+
+    var (globalDepth, configs) = ParseDepthConfig(fields);
+
+    var rootIds = new List<object>();
+    foreach (var row in rows)
+      if (ParseRowId(row, "id") is { } id) rootIds.Add(id);
+
+    foreach (var fm in fieldsMeta)
+    {
+      if (fm.Special == null) continue;
+
+      var depth = configs.TryGetValue(fm.Name, out var cfg) ? cfg.Depth : globalDepth;
+      if (depth < 0) continue;
+
+      switch (fm.Special)
+      {
+        case "m2o":
+        case "file":
+          if (depth >= 1)
+            await BatchM2OAsync(tableName, fm, rows, cfg?.ResolvedFields);
+          break;
+
+        case "o2m":
+          if (rootIds.Count > 0)
+            await BatchO2MAsync(tableName, fm, rows, rootIds, depth);
+          break;
+
+        case "m2m":
+        case "files":
+          if (rootIds.Count > 0 && m2mMap.TryGetValue(fm.Name, out var mj))
+            await BatchM2MAsync(mj, fm.Name, rows, rootIds, depth, cfg);
+          break;
+      }
+    }
+
+    foreach (var row in rows)
+      TrimToRequestedFields(row, fields, fieldsMeta);
+  }
+
+  private async Task BatchM2OAsync(
+      string tableName, FieldMeta fm, List<Dictionary<string, object?>> rows,
+      HashSet<string>? resolvedFields)
+  {
+    var relation = await _reader.FindRelationByManyAsync(tableName, fm.Name);
+    if (relation == null) return; // leave raw FK values untouched
+
+    var fks = new List<object>();
+    foreach (var row in rows)
+      if (row.TryGetValue(fm.Name, out var fk) && fk != null) fks.Add(fk);
+
+    var related = await LoadRowsByIdsAsync(relation.OneCollection, fks, resolvedFields);
+
+    foreach (var row in rows)
+    {
+      if (!row.TryGetValue(fm.Name, out var fk) || fk == null)
+      {
+        row[fm.Name] = null;
+        continue;
+      }
+      var key = KeyOf(fk);
+      row[fm.Name] = key != null && related.TryGetValue(key, out var obj) ? obj : null;
+    }
+  }
+
+  private async Task BatchO2MAsync(
+      string tableName, FieldMeta fm, List<Dictionary<string, object?>> rows,
+      List<object> rootIds, int depth)
+  {
+    var relation = await _reader.FindRelationByOneAsync(tableName, fm.Name);
+    if (relation == null)
+    {
+      foreach (var row in rows) row[fm.Name] = new List<object>();
+      return;
+    }
+
+    var fkColumn = relation.ManyField ?? "";
+    var childCollection = relation.ManyCollection;
+    var keyMap = DistinctById(rootIds);
+    if (keyMap.Count == 0)
+    {
+      foreach (var row in rows) row[fm.Name] = depth >= 1 ? (object)new List<object?>() : new List<object>();
+      return;
+    }
+
+    using var connection = new NpgsqlConnection(_connectionString);
+    var safeTable = childCollection.Replace("\"", "\"\"");
+    var safeFk = fkColumn.Replace("\"", "\"\"");
+    var (list, parameters) = BuildIn(keyMap.Values);
+    var sql = depth >= 1
+        ? $"SELECT * FROM \"{safeTable}\" WHERE \"{safeFk}\" IN ({list})"
+        : $"SELECT \"{safeFk}\", id FROM \"{safeTable}\" WHERE \"{safeFk}\" IN ({list})";
+    var children = await connection.QueryAsync(sql, parameters);
+
+    var groups = new Dictionary<string, List<object>>();
+    foreach (var raw in children)
+    {
+      var dict = ((IDictionary<string, object?>)raw).ToDictionary(k => k.Key, k => k.Value);
+      var fkKey = KeyOf(dict.TryGetValue(fkColumn, out var fkValue) ? fkValue : null);
+      if (fkKey == null) continue;
+
+      if (!groups.TryGetValue(fkKey, out var group))
+        groups[fkKey] = group = new List<object>();
+
+      if (depth >= 1)
+      {
+        EnrichFileMetaWithUrl(childCollection, dict);
+        group.Add(dict);
+      }
+      else
+      {
+        group.Add(dict.TryGetValue("id", out var id) ? id! : null!);
+      }
+    }
+
+    foreach (var row in rows)
+    {
+      var key = KeyOf(ParseRowId(row, "id"));
+      var values = key != null && groups.TryGetValue(key, out var group)
+          ? group
+          : new List<object>();
+
+      row[fm.Name] = depth >= 1 ? (object)values.Cast<object?>().ToList() : values;
+    }
+  }
+
+  private async Task BatchM2MAsync(
+      M2mJunctionInfo mj, string fieldName, List<Dictionary<string, object?>> rows,
+      List<object> rootIds, int depth, FieldConfig? cfg)
+  {
+    var keyMap = DistinctById(rootIds);
+    if (keyMap.Count == 0)
+    {
+      AssignM2mGroups(rows, fieldName, new Dictionary<string, List<object?>>());
+      return;
+    }
+
+    using var connection = new NpgsqlConnection(_connectionString);
+    var safeJunction = mj.JunctionCollection.Replace("\"", "\"\"");
+    var safeJunctionField = mj.JunctionField.Replace("\"", "\"\"");
+    var (list, parameters) = BuildIn(keyMap.Values);
+    var junctionRows = await connection.QueryAsync(
+        $"SELECT * FROM \"{safeJunction}\" WHERE \"{safeJunctionField}\" IN ({list})", parameters);
+
+    var groups = new Dictionary<string, List<Dictionary<string, object?>>>();
+    foreach (var raw in junctionRows)
+    {
+      var dict = ((IDictionary<string, object?>)raw).ToDictionary(k => k.Key, k => k.Value);
+      var key = KeyOf(dict.TryGetValue(mj.JunctionField, out var fkValue) ? fkValue : null);
+      if (key == null) continue;
+
+      if (!groups.TryGetValue(key, out var group))
+        groups[key] = group = new List<Dictionary<string, object?>>();
+      group.Add(dict);
+    }
+
+    var hasAll = cfg?.FKFields != null && cfg.FKFields.ContainsKey("*");
+    var junctionFilter = hasAll ? null : cfg?.JunctionFilter;
+
+    if (depth < 2)
+    {
+      var resolved = new Dictionary<string, List<object?>>();
+      foreach (var (key, group) in groups)
+      {
+        resolved[key] = depth >= 1
+            ? group.Select(d => (object?)(junctionFilter != null
+                ? junctionFilter.ToDictionary(k => k, k => d.GetValueOrDefault(k))
+                : d)).ToList()
+            : group.Select(d => d.TryGetValue(mj.RelatedJunctionField, out var v) ? v : null).ToList();
+      }
+      AssignM2mGroups(rows, fieldName, resolved);
+      return;
+    }
+
+    // Depth ≥ 2: resolve the junction's FK columns into related objects.
+    var junctionRelations = await _reader.FindRelationsByManyAsync(mj.JunctionCollection);
+    var targetRelations = junctionFilter == null
+        ? junctionRelations
+        : junctionRelations.Where(r => r.ManyField != null && junctionFilter.Contains(r.ManyField)).ToList();
+
+    await ValidateJunctionSubFieldsAsync(mj, cfg, hasAll, targetRelations);
+
+    // One query per target collection, then reuse the maps for every junction row.
+    var relatedByRelation = new Dictionary<RelationMeta, Dictionary<string, Dictionary<string, object?>>>();
+    foreach (var rel in targetRelations)
+    {
+      if (rel.ManyField == null) continue;
+
+      var fks = new List<object>();
+      foreach (var group in groups.Values)
+        foreach (var dict in group)
+          if (dict.TryGetValue(rel.ManyField, out var fkValue) && fkValue != null)
+            fks.Add(fkValue);
+
+      relatedByRelation[rel] = await LoadRowsByIdsAsync(rel.OneCollection, fks, null);
+    }
+
+    foreach (var group in groups.Values)
+      foreach (var dict in group)
+        foreach (var rel in targetRelations)
+        {
+          if (rel.ManyField == null || !dict.TryGetValue(rel.ManyField, out var fkValue) || fkValue == null)
+            continue;
+
+          var key = KeyOf(fkValue);
+          if (key == null || !relatedByRelation[rel].TryGetValue(key, out var relatedRow))
+            continue;
+
+          var fkCfg = cfg?.FKFields?.GetValueOrDefault(rel.ManyField)
+                    ?? (hasAll ? cfg?.FKFields?.GetValueOrDefault("*") : null);
+
+          // Recursive sub-paths clone the shared row: ResolveRelations mutates in place.
+          if (fkCfg?.SubPath != null)
+          {
+            var childCollection = await _reader.FindCollectionByTableAsync(rel.OneCollection);
+            var childFields = childCollection?.Fields.ToArray() ?? [];
+            relatedRow = await ResolveRelations(
+                rel.OneCollection, new Dictionary<string, object?>(relatedRow), fkCfg.SubPath, childFields);
+          }
+
+          if (fkCfg?.Fields != null)
+            relatedRow = relatedRow.Where(kv => fkCfg.Fields.Contains(kv.Key)).ToDictionary(k => k.Key, k => k.Value);
+
+          dict[rel.ManyField] = relatedRow;
+        }
+
+    // Project junction rows (strip unrelated columns when a filter was requested).
+    var fkColumns = targetRelations.Select(r => r.ManyField).ToHashSet();
+    var finalGroups = new Dictionary<string, List<object?>>();
+    foreach (var (key, group) in groups)
+    {
+      if (junctionFilter == null)
+      {
+        finalGroups[key] = group.Cast<object?>().ToList();
+        continue;
+      }
+
+      finalGroups[key] = group.Select(dict =>
+      {
+        var filtered = new Dictionary<string, object?>();
+        foreach (var rel in targetRelations)
+          if (rel.ManyField != null && dict.TryGetValue(rel.ManyField, out var value))
+            filtered[rel.ManyField] = value;
+        foreach (var column in junctionFilter)
+          if (!fkColumns.Contains(column) && dict.TryGetValue(column, out var value))
+            filtered[column] = value;
+        return (object?)filtered;
+      }).ToList();
+    }
+
+    AssignM2mGroups(rows, fieldName, finalGroups);
+  }
+
+  private async Task ValidateJunctionSubFieldsAsync(
+      M2mJunctionInfo mj, FieldConfig? cfg, bool hasAll, List<RelationMeta> targetRelations)
+  {
+    if (!hasAll || targetRelations.Count == 0) return;
+
+    var allFields = cfg?.FKFields?.GetValueOrDefault("*");
+    if (allFields?.Fields == null || allFields.Fields.Count == 0) return;
+
+    var targetTableNames = targetRelations.Select(r => r.OneCollection).Distinct().ToList();
+    var collections = await _reader.FindCollectionsByTablesAsync(targetTableNames);
+    var fieldsByTable = collections.ToDictionary(c => c.TableName, c => new HashSet<string>(c.Fields.Select(f => f.Name)));
+    var nameByTable = collections.ToDictionary(c => c.TableName, c => c.Name);
+
+    foreach (var rel in targetRelations)
+    {
+      if (!fieldsByTable.TryGetValue(rel.OneCollection, out var existingFields)) continue;
+      foreach (var requestedField in allFields.Fields)
+      {
+        if (!existingFields.Contains(requestedField))
+        {
+          var collName = nameByTable.GetValueOrDefault(rel.OneCollection, rel.OneCollection);
+          throw new BadHttpRequestException(
+            $"You don't have permission to access field \"{requestedField}\" in collection \"{collName}\" or it does not exist. Queried in \"{mj.JunctionCollection}.{rel.ManyField}\".");
+        }
+      }
+    }
+  }
+
+  private static void AssignM2mGroups(
+      List<Dictionary<string, object?>> rows, string fieldName,
+      Dictionary<string, List<object?>> groups)
+  {
+    foreach (var row in rows)
+    {
+      var key = KeyOf(ParseRowId(row, "id"));
+      row[fieldName] = key != null && groups.TryGetValue(key, out var values)
+          ? values
+          : new List<object?>();
+    }
+  }
+
+  private async Task<Dictionary<string, Dictionary<string, object?>>> LoadRowsByIdsAsync(
+      string table, IEnumerable<object> ids, HashSet<string>? fields)
+  {
+    var keyMap = DistinctById(ids);
+    if (keyMap.Count == 0) return new();
+
+    using var connection = new NpgsqlConnection(_connectionString);
+    var safeTable = table.Replace("\"", "\"\"");
+    var (list, parameters) = BuildIn(keyMap.Values);
+    var rows = await connection.QueryAsync(
+        $"SELECT * FROM \"{safeTable}\" WHERE \"id\" IN ({list})", parameters);
+
+    var result = new Dictionary<string, Dictionary<string, object?>>();
+    foreach (var raw in rows)
+    {
+      var dict = ((IDictionary<string, object?>)raw).ToDictionary(k => k.Key, k => k.Value);
+      var key = KeyOf(dict.TryGetValue("id", out var id) ? id : null);
+      if (key == null) continue;
+
+      EnrichFileMetaWithUrl(table, dict);
+      if (fields != null)
+        dict = dict.Where(kv => fields.Contains(kv.Key)).ToDictionary(k => k.Key, k => k.Value);
+
+      result[key] = dict;
+    }
+    return result;
+  }
+
+  private static Dictionary<string, object> DistinctById(IEnumerable<object> ids)
+  {
+    var distinct = new Dictionary<string, object>();
+    foreach (var id in ids)
+    {
+      var key = KeyOf(id);
+      if (key != null && !distinct.ContainsKey(key)) distinct[key] = id;
+    }
+    return distinct;
+  }
+
+  private static string? KeyOf(object? value) => value switch
+  {
+    null => null,
+    int i => i.ToString(CultureInfo.InvariantCulture),
+    long l => l.ToString(CultureInfo.InvariantCulture),
+    Guid g => g.ToString(),
+    string s => s,
+    _ => Convert.ToString(value, CultureInfo.InvariantCulture)
+  };
+
+  private static (string List, DynamicParameters Parameters) BuildIn(IEnumerable<object> values)
+  {
+    var parameters = new DynamicParameters();
+    var names = new List<string>();
+    var i = 0;
+    foreach (var value in values)
+    {
+      var name = "inp" + i++;
+      parameters.Add(name, value);
+      names.Add("@" + name);
+    }
+    return (string.Join(", ", names), parameters);
   }
 
   // ── M2O / file: resolve FK → related object (depth ≥ 1) ─────────

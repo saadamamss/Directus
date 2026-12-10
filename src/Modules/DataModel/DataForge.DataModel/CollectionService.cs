@@ -8,12 +8,14 @@ public class CollectionService
     private readonly DataModelDbContext _db;
     private readonly IdentifierSanitizerService _sanitizer;
     private readonly DdlService _ddl;
+    private readonly DataModelCache _cache;
 
-    public CollectionService(DataModelDbContext db, IdentifierSanitizerService sanitizer, DdlService ddl)
+    public CollectionService(DataModelDbContext db, IdentifierSanitizerService sanitizer, DdlService ddl, DataModelCache cache)
     {
         _db = db;
         _sanitizer = sanitizer;
         _ddl = ddl;
+        _cache = cache;
     }
 
     public async Task<CollectionResponseDto> CreateAsync(CreateCollectionDto dto)
@@ -42,6 +44,7 @@ public class CollectionService
 
         _db.CollectionMetas.Add(collection);
         await _db.SaveChangesAsync();
+        _cache.Invalidate();
 
         // Create FieldMeta for the primary key column (id)
         var pkFieldType = pkType switch
@@ -148,6 +151,7 @@ public class CollectionService
         }
 
         await _db.SaveChangesAsync();
+        _cache.Invalidate();
     }
 
     public async Task<List<CollectionResponseDto>> GetAllListAsync()
@@ -211,6 +215,7 @@ public class CollectionService
         _db.CollectionMetas.Remove(collection);
 
         await _db.SaveChangesAsync();
+        _cache.Invalidate();
     }
 
     private async Task<CollectionResponseDto> BuildResponseAsync(int collectionId)

@@ -1,52 +1,65 @@
 using DataForge.DataModel.Contracts;
-using Microsoft.EntityFrameworkCore;
 
 namespace DataForge.DataModel;
 
 /// <summary>
 /// DataModel room's implementation of IDataModelReader — the read-side wall
 /// door other rooms use to consume metadata without touching EF internals.
+/// All reads are served from the cached <see cref="MetadataSnapshot"/>.
 /// </summary>
 public class DataModelReader : IDataModelReader
 {
     private readonly DataModelDbContext _db;
+    private readonly DataModelCache _cache;
 
-    public DataModelReader(DataModelDbContext db)
+    public DataModelReader(DataModelDbContext db, DataModelCache cache)
     {
         _db = db;
+        _cache = cache;
     }
 
-    public Task<CollectionMeta?> FindCollectionByNameAsync(string name) =>
-        _db.CollectionMetas
-            .Include(c => c.Fields.OrderBy(f => f.SortOrder))
-            .FirstOrDefaultAsync(c => c.Name == name);
+    /// <summary>Full metadata snapshot (used by the room's filter compiler).</summary>
+    public Task<MetadataSnapshot> GetSnapshotAsync() => _cache.GetSnapshotAsync(_db);
 
-    public Task<CollectionMeta?> FindCollectionByTableAsync(string tableName) =>
-        _db.CollectionMetas
-            .Include(c => c.Fields)
-            .FirstOrDefaultAsync(c => c.TableName == tableName);
+    public async Task<CollectionMeta?> FindCollectionByNameAsync(string name)
+    {
+        var snapshot = await _cache.GetSnapshotAsync(_db);
+        return snapshot.Collections.FirstOrDefault(c => c.Name == name);
+    }
 
-    public Task<List<CollectionMeta>> FindCollectionsByTablesAsync(IReadOnlyCollection<string> tableNames) =>
-        _db.CollectionMetas
-            .Where(c => tableNames.Contains(c.TableName))
-            .Include(c => c.Fields)
-            .ToListAsync();
+    public async Task<CollectionMeta?> FindCollectionByTableAsync(string tableName)
+    {
+        var snapshot = await _cache.GetSnapshotAsync(_db);
+        return snapshot.Collections.FirstOrDefault(c => c.TableName == tableName);
+    }
 
-    public Task<RelationMeta?> FindRelationByManyAsync(string manyCollection, string manyField) =>
-        _db.RelationMetas
-            .FirstOrDefaultAsync(r => r.ManyCollection == manyCollection && r.ManyField == manyField);
+    public async Task<List<CollectionMeta>> FindCollectionsByTablesAsync(IReadOnlyCollection<string> tableNames)
+    {
+        var snapshot = await _cache.GetSnapshotAsync(_db);
+        return snapshot.Collections.Where(c => tableNames.Contains(c.TableName)).ToList();
+    }
 
-    public Task<RelationMeta?> FindRelationByOneAsync(string oneCollection, string oneField) =>
-        _db.RelationMetas
-            .FirstOrDefaultAsync(r => r.OneCollection == oneCollection && r.OneField == oneField);
+    public async Task<RelationMeta?> FindRelationByManyAsync(string manyCollection, string manyField)
+    {
+        var snapshot = await _cache.GetSnapshotAsync(_db);
+        return snapshot.Relations.FirstOrDefault(r => r.ManyCollection == manyCollection && r.ManyField == manyField);
+    }
 
-    public Task<List<RelationMeta>> FindRelationsByManyAsync(string manyCollection) =>
-        _db.RelationMetas
-            .Where(r => r.ManyCollection == manyCollection)
-            .ToListAsync();
+    public async Task<RelationMeta?> FindRelationByOneAsync(string oneCollection, string oneField)
+    {
+        var snapshot = await _cache.GetSnapshotAsync(_db);
+        return snapshot.Relations.FirstOrDefault(r => r.OneCollection == oneCollection && r.OneField == oneField);
+    }
 
-    public Task<List<RelationMeta>> FindRelationsByOneAsync(string oneCollection) =>
-        _db.RelationMetas
-            .Where(r => r.OneCollection == oneCollection)
-            .ToListAsync();
+    public async Task<List<RelationMeta>> FindRelationsByManyAsync(string manyCollection)
+    {
+        var snapshot = await _cache.GetSnapshotAsync(_db);
+        return snapshot.Relations.Where(r => r.ManyCollection == manyCollection).ToList();
+    }
+
+    public async Task<List<RelationMeta>> FindRelationsByOneAsync(string oneCollection)
+    {
+        var snapshot = await _cache.GetSnapshotAsync(_db);
+        return snapshot.Relations.Where(r => r.OneCollection == oneCollection).ToList();
+    }
 }

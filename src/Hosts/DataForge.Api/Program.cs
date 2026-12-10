@@ -174,11 +174,14 @@ builder.Services.AddScoped<FoldersService>();
 
 // ── DataModel room services ────────────────────────────────────
 builder.Services.AddSingleton<IdentifierSanitizerService>();
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<DataModelCache>();                      // room-local metadata snapshot
 builder.Services.AddScoped<DdlService>();
 builder.Services.AddScoped<FilterSqlGenerator>();                     // wall door: filter → SQL compiler
 builder.Services.AddScoped<QueryBuilderService>();
 builder.Services.AddScoped<IDynamicTableStore, QueryBuilderService>(); // wall door: dynamic tables
 builder.Services.AddScoped<IDataModelReader, DataModelReader>();       // wall door: meta reads
+builder.Services.AddScoped<DataModelReader>();                         // concrete: filter compiler snapshot
 builder.Services.AddScoped<CollectionService>();
 builder.Services.AddScoped<FieldsService>();
 builder.Services.AddScoped<RelationsService>();

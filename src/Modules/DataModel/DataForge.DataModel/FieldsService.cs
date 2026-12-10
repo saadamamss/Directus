@@ -9,14 +9,16 @@ public class FieldsService
     private readonly DataModelDbContext _db;
     private readonly IdentifierSanitizerService _sanitizer;
     private readonly DdlService _ddl;
+    private readonly DataModelCache _cache;
 
     private readonly List<string> RESERVED_NAMES = new List<string> { "id" };
 
-    public FieldsService(DataModelDbContext db, IdentifierSanitizerService sanitizer, DdlService ddl)
+    public FieldsService(DataModelDbContext db, IdentifierSanitizerService sanitizer, DdlService ddl, DataModelCache cache)
     {
         _db = db;
         _sanitizer = sanitizer;
         _ddl = ddl;
+        _cache = cache;
     }
 
     public async Task<FieldResponseDto> CreateAsync(int collectionId, CreateFieldDto dto)
@@ -98,6 +100,7 @@ public class FieldsService
 
         _db.FieldMetas.Add(field);
         await _db.SaveChangesAsync();
+        _cache.Invalidate();
 
         if (dto.Meta?.Interface == "image")
         {
@@ -317,6 +320,7 @@ public class FieldsService
         }
 
         await _db.SaveChangesAsync();
+        _cache.Invalidate();
 
         return await MapToResponseAsync(field, collection.Name, collection.TableName);
     }
@@ -460,6 +464,7 @@ public class FieldsService
         field.UpdatedAt = DateTime.UtcNow;
 
         await _db.SaveChangesAsync();
+        _cache.Invalidate();
 
         return await MapToResponseAsync(field, collection.Name, collection.TableName);
     }
@@ -485,6 +490,7 @@ public class FieldsService
         }
 
         await _db.SaveChangesAsync();
+        _cache.Invalidate();
     }
 
     public async Task DeleteAsync(int collectionId, int fieldId)
@@ -565,6 +571,7 @@ public class FieldsService
 
         _db.FieldMetas.Remove(field);
         await _db.SaveChangesAsync();
+        _cache.Invalidate();
     }
 
     private async Task<CollectionMeta> ResolveCollection(int collectionId)
@@ -660,6 +667,7 @@ public class FieldsService
                 {
                     field.UpdatedAt = DateTime.UtcNow;
                     await _db.SaveChangesAsync();
+                    _cache.Invalidate();
                 }
             }
         }
