@@ -145,6 +145,11 @@ Deployment variables (double underscore = config section separator):
 is null, empty or still starts with `<`. In `Development`/`Testing` it only logs a warning for a
 missing mail password, so offline dev and the test suite still boot.
 
+**Design-time tooling** (`dotnet ef` from a room project) resolves its connection string from
+`ConnectionStrings__DefaultConnection` first, otherwise from the host's `appsettings.json` +
+`appsettings.Development.json` (walking up to `src/Hosts/DataForge.Api`); with neither it stops
+with an explicit error. No password literal lives in the factories.
+
 ---
 
 ## API Reference
