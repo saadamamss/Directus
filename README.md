@@ -75,15 +75,18 @@ git clone https://github.com/your-username/dataforge.git
 cd dataforge/backend
 ```
 
-### 2. Configure `appsettings.json`
+### 2. Configure secrets
+
+Tracked `appsettings.json` contains **placeholders only**. Local values live in
+`dotnet user-secrets`; deployments read environment variables. See [Secrets](#secrets).
 
 ```json
 {
   "ConnectionStrings": {
-    "DefaultConnection": "Host=localhost;Database=DataForgeDB;Username=postgres;Password=your-password;"
+    "DefaultConnection": "Host=localhost;Database=DataForgeDB;Username=postgres;Password=<SETPASSWORD>;"
   },
   "JwtSettings": {
-    "Secret": "your-super-secret-key-at-least-32-characters!!",
+    "Secret": "<SET_JWT_SECRET>",
     "Issuer": "DataForge",
     "Audience": "DataForge",
     "AccessTokenExpiryMinutes": 15,
@@ -109,6 +112,38 @@ Migrations run automatically on startup. The seeder creates an admin user:
 | Password | Admin@123456      |
 
 Swagger: `http://localhost:5000/swagger`
+
+---
+
+## Secrets
+
+Secrets never live in tracked config. `appsettings.json` keeps placeholders
+(`<SET_JWT_SECRET>`, `<SET_API_KEY>`, `<SET_SMTP_APP_PASSWORD>`, `<SETPASSWORD>`); the real
+values come from one of two sources:
+
+| Environment | Source |
+|---|---|
+| Local development | `dotnet user-secrets` (the host project carries a `UserSecretsId`) |
+| Deployment | environment variables |
+
+```bash
+# Local: one-time, from backend/
+dotnet user-secrets set "JwtSettings:Secret" "$(openssl rand -base64 48)" --project src/Hosts/DataForge.Api
+dotnet user-secrets set "ApiKey" "$(openssl rand -hex 16)" --project src/Hosts/DataForge.Api
+dotnet user-secrets set "MailSettings:Password" "<gmail-app-password>" --project src/Hosts/DataForge.Api
+```
+
+Deployment variables (double underscore = config section separator):
+
+| Variable | Purpose |
+|---|---|
+| `JwtSettings__Secret` | JWT signing key (at least 32 bytes) |
+| `MailSettings__Password` | SMTP app password |
+| `ApiKey` | API key (`ApiKeyMiddleware` exists but is not registered) |
+
+**Fail-fast:** outside `Development`/`Testing`, the host throws at startup if any of the three
+is null, empty or still starts with `<`. In `Development`/`Testing` it only logs a warning for a
+missing mail password, so offline dev and the test suite still boot.
 
 ---
 

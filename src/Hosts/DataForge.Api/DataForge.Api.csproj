@@ -3,6 +3,7 @@
   <PropertyGroup>
     <RootNamespace>DataForge.Api</RootNamespace>
     <OutputType>Exe</OutputType>
+    <UserSecretsId>a63e5c5c-890f-4236-9caa-cf5c3269de31</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

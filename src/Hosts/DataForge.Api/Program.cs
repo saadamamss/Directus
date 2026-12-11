@@ -221,6 +221,10 @@ builder.Services.AddHttpContextAccessor();
 
 var app = builder.Build();
 
+// ── Secrets guard ──────────────────────────────────────────────
+// Development/Testing warn; every other environment refuses to start on placeholders.
+StartupSecretsValidator.Validate(app.Configuration, app.Environment, app.Logger);
+
 // ── Pipeline ───────────────────────────────────────────────────
 if (app.Environment.IsDevelopment())
 {
