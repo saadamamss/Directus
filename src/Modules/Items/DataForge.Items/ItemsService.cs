@@ -417,19 +417,13 @@ public class ItemsService
       return;
     }
 
-    using var connection = new NpgsqlConnection(_connectionString);
-    var safeTable = childCollection.Replace("\"", "\"\"");
-    var safeFk = fkColumn.Replace("\"", "\"\"");
-    var (list, parameters) = BuildIn(keyMap.Values);
-    var sql = depth >= 1
-        ? $"SELECT * FROM \"{safeTable}\" WHERE \"{safeFk}\" IN ({list})"
-        : $"SELECT \"{safeFk}\", id FROM \"{safeTable}\" WHERE \"{safeFk}\" IN ({list})";
-    var children = await connection.QueryAsync(sql, parameters);
+    var children = await _qb.FindManyByColumnAsync(
+        childCollection, fkColumn, keyMap.Values,
+        depth >= 1 ? null : new[] { fkColumn, "id" });
 
     var groups = new Dictionary<string, List<object>>();
-    foreach (var raw in children)
+    foreach (var dict in children)
     {
-      var dict = ((IDictionary<string, object?>)raw).ToDictionary(k => k.Key, k => k.Value);
       var fkKey = KeyOf(dict.TryGetValue(fkColumn, out var fkValue) ? fkValue : null);
       if (fkKey == null) continue;
 
@@ -469,17 +463,12 @@ public class ItemsService
       return;
     }
 
-    using var connection = new NpgsqlConnection(_connectionString);
-    var safeJunction = mj.JunctionCollection.Replace("\"", "\"\"");
-    var safeJunctionField = mj.JunctionField.Replace("\"", "\"\"");
-    var (list, parameters) = BuildIn(keyMap.Values);
-    var junctionRows = await connection.QueryAsync(
-        $"SELECT * FROM \"{safeJunction}\" WHERE \"{safeJunctionField}\" IN ({list})", parameters);
+    var junctionRows = await _qb.FindManyByColumnAsync(
+        mj.JunctionCollection, mj.JunctionField, keyMap.Values);
 
     var groups = new Dictionary<string, List<Dictionary<string, object?>>>();
-    foreach (var raw in junctionRows)
+    foreach (var dict in junctionRows)
     {
-      var dict = ((IDictionary<string, object?>)raw).ToDictionary(k => k.Key, k => k.Value);
       var key = KeyOf(dict.TryGetValue(mj.JunctionField, out var fkValue) ? fkValue : null);
       if (key == null) continue;
 
@@ -632,22 +621,18 @@ public class ItemsService
     var keyMap = DistinctById(ids);
     if (keyMap.Count == 0) return new();
 
-    using var connection = new NpgsqlConnection(_connectionString);
-    var safeTable = table.Replace("\"", "\"\"");
-    var (list, parameters) = BuildIn(keyMap.Values);
-    var rows = await connection.QueryAsync(
-        $"SELECT * FROM \"{safeTable}\" WHERE \"id\" IN ({list})", parameters);
+    var rows = await _qb.FindManyByColumnAsync(table, "id", keyMap.Values);
 
     var result = new Dictionary<string, Dictionary<string, object?>>();
-    foreach (var raw in rows)
+    foreach (var rowDict in rows)
     {
-      var dict = ((IDictionary<string, object?>)raw).ToDictionary(k => k.Key, k => k.Value);
-      var key = KeyOf(dict.TryGetValue("id", out var id) ? id : null);
+      var key = KeyOf(rowDict.TryGetValue("id", out var id) ? id : null);
       if (key == null) continue;
 
-      EnrichFileMetaWithUrl(table, dict);
-      if (fields != null)
-        dict = dict.Where(kv => fields.Contains(kv.Key)).ToDictionary(k => k.Key, k => k.Value);
+      EnrichFileMetaWithUrl(table, rowDict);
+      var dict = fields != null
+          ? rowDict.Where(kv => fields.Contains(kv.Key)).ToDictionary(k => k.Key, k => k.Value)
+          : rowDict;
 
       result[key] = dict;
     }
@@ -675,20 +660,6 @@ public class ItemsService
     _ => Convert.ToString(value, CultureInfo.InvariantCulture)
   };
 
-  private static (string List, DynamicParameters Parameters) BuildIn(IEnumerable<object> values)
-  {
-    var parameters = new DynamicParameters();
-    var names = new List<string>();
-    var i = 0;
-    foreach (var value in values)
-    {
-      var name = "inp" + i++;
-      parameters.Add(name, value);
-      names.Add("@" + name);
-    }
-    return (string.Join(", ", names), parameters);
-  }
-
   // ── M2O / file: resolve FK → related object (depth ≥ 1) ─────────
   private async Task<object?> ResolveM2O(string tableName, FieldMeta fm, Dictionary<string, object?> row, HashSet<string>? resolvedFields = null)
   {
@@ -708,12 +679,9 @@ public class ItemsService
     var relation = await _reader.FindRelationByOneAsync(tableName, fm.Name);
     if (relation == null) return [];
 
-    using var connection = new NpgsqlConnection(_connectionString);
-    var safeTable = relation.ManyCollection.Replace("\"", "\"\"");
-    var safeField = relation.ManyField.Replace("\"", "\"\"");
-    var where = SqlWhere(safeField, thisId);
-    var rows = await connection.QueryAsync($"SELECT id FROM \"{safeTable}\" WHERE {where}");
-    return rows.Select(r => ((IDictionary<string, object?>)r)["id"]!).ToList();
+    var rows = await _qb.FindManyByColumnAsync(
+        relation.ManyCollection, relation.ManyField ?? "", thisId, new[] { "id" });
+    return rows.Select(r => r["id"]!).ToList();
   }
 
   // ── O2M depth ≥ 1: child objects ────────────────
@@ -722,37 +690,29 @@ public class ItemsService
     var relation = await _reader.FindRelationByOneAsync(tableName, fm.Name);
     if (relation == null) return [];
 
-    using var connection = new NpgsqlConnection(_connectionString);
-    var safeTable = relation.ManyCollection.Replace("\"", "\"\"");
-    var safeField = relation.ManyField.Replace("\"", "\"\"");
-    var where = SqlWhere(safeField, thisId);
-    var rows = await connection.QueryAsync($"SELECT * FROM \"{safeTable}\" WHERE {where}");
-    return rows.Select<dynamic, object?>(r =>
+    var rows = await _qb.FindManyByColumnAsync(
+        relation.ManyCollection, relation.ManyField ?? "", thisId);
+    return rows.Select(dict =>
     {
-      var dict = ((IDictionary<string, object?>)r).ToDictionary(k => k.Key, k => k.Value);
       EnrichFileMetaWithUrl(relation.ManyCollection, dict);
-      return dict;
+      return (object?)dict;
     }).ToList();
   }
 
   // ── M2M / files depth 0: flat related PKs ───────
   private async Task<List<object?>> ResolveM2MIds(M2mJunctionInfo mj, object thisId)
   {
-    using var connection = new NpgsqlConnection(_connectionString);
-    var safeJunction = mj.JunctionCollection.Replace("\"", "\"\"");
-    var safeRelField = mj.RelatedJunctionField.Replace("\"", "\"\"");
-    var where = SqlWhere(mj.JunctionField, thisId);
-    var rows = await connection.QueryAsync($"SELECT \"{safeRelField}\" FROM \"{safeJunction}\" WHERE {where}");
-    return rows.Select(r => ((IDictionary<string, object?>)r).First().Value).ToList();
+    var rows = await _qb.FindManyByColumnAsync(
+        mj.JunctionCollection, mj.JunctionField, thisId,
+        new[] { mj.RelatedJunctionField });
+    return rows.Select(r => r.Values.First()).ToList();
   }
 
   // ── M2M / files depth ≥ 1: junction rows ───────
   private async Task<List<object?>> ResolveM2MJunction(M2mJunctionInfo mj, object thisId, int depth, FieldConfig? cfg)
   {
-    using var connection = new NpgsqlConnection(_connectionString);
-    var safeJunction = mj.JunctionCollection.Replace("\"", "\"\"");
-    var where = SqlWhere(mj.JunctionField, thisId);
-    var rows = await connection.QueryAsync($"SELECT * FROM \"{safeJunction}\" WHERE {where}");
+    var rows = await _qb.FindManyByColumnAsync(
+        mj.JunctionCollection, mj.JunctionField, thisId);
 
     // Determine which FK columns to target
     var hasAll = cfg?.FKFields != null && cfg.FKFields.ContainsKey("*");
@@ -760,11 +720,10 @@ public class ItemsService
 
     if (depth < 2)
     {
-      return rows.Select<dynamic, object?>(r =>
+      return rows.Select(dict =>
       {
-        var dict = ((IDictionary<string, object?>)r).ToDictionary(k => k.Key, k => k.Value);
         if (junctionFilter != null)
-          return junctionFilter.ToDictionary(k => k, k => dict.GetValueOrDefault(k));
+          return (object?)junctionFilter.ToDictionary(k => k, k => dict.GetValueOrDefault(k));
         return dict;
       }).ToList();
     }
@@ -805,10 +764,8 @@ public class ItemsService
     }
 
     var result = new List<object?>();
-    foreach (var raw in rows)
+    foreach (var dict in rows)
     {
-      var dict = ((IDictionary<string, object?>)raw).ToDictionary(k => k.Key, k => k.Value);
-
       foreach (var rel in targetRelations)
       {
         if (rel.ManyField == null || !dict.TryGetValue(rel.ManyField, out var fkVal) || fkVal == null) continue;
@@ -862,12 +819,8 @@ public class ItemsService
   // ── M2O depth ≥ 1: resolve a single FK row ──────
   private async Task<object?> ResolveRelatedRow(string tableName, object fk, HashSet<string>? fields = null)
   {
-    using var connection = new NpgsqlConnection(_connectionString);
-    var safeTable = tableName.Replace("\"", "\"\"");
-    var row = await connection.QueryFirstOrDefaultAsync(
-        $"SELECT * FROM \"{safeTable}\" WHERE {SqlWhere("id", fk)}");
-    if (row == null) return null;
-    var dict = ((IDictionary<string, object?>)row).ToDictionary(k => k.Key, k => k.Value);
+    var dict = await _qb.FindOneByColumnAsync(tableName, "id", fk);
+    if (dict == null) return null;
     EnrichFileMetaWithUrl(tableName, dict);
 
     if (fields != null)
@@ -931,18 +884,6 @@ public class ItemsService
       result[rel.OneField] = new O2mRelationInfo(rel.ManyCollection, rel.ManyField ?? "");
     }
     return result;
-  }
-
-  private static string SqlWhere(string field, object id)
-  {
-    var safe = field.Replace("\"", "\"\"");
-    return id switch
-    {
-      int i => $"\"{safe}\" = {i}",
-      long l => $"\"{safe}\" = {l}",
-      Guid g => $"\"{safe}\" = '{g}'::uuid",
-      _ => $"\"{safe}\" = '{id.ToString()!.Replace("'", "''")}'"
-    };
   }
 
   private void EnrichFileMetaWithUrl(string tableName, Dictionary<string, object?> dict)

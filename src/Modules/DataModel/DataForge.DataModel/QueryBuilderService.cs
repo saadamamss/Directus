@@ -98,6 +98,83 @@ public class QueryBuilderService : IDynamicTableStore
         return ((IDictionary<string, object?>)row).ToDictionary(k => k.Key, k => k.Value);
     }
 
+    // ── Find Many by column ────────────────────────────────────
+    public async Task<List<Dictionary<string, object?>>> FindManyByColumnAsync(
+        string tableName, string column, IReadOnlyCollection<object> values,
+        IReadOnlyCollection<string>? columns = null)
+    {
+        if (values.Count == 0) return [];
+
+        var safeTable = _sanitizer.Sanitize(tableName, "table name");
+        var safeColumn = _sanitizer.Sanitize(column, "column name");
+        var projection = BuildProjection(columns);
+
+        var parameters = new DynamicParameters();
+        var placeholders = new List<string>();
+        var i = 0;
+        foreach (var value in values)
+        {
+            var name = "p" + i++;
+            parameters.Add(name, CoerceColumnValue(safeColumn, value));
+            placeholders.Add("@" + name);
+        }
+
+        using var connection = new NpgsqlConnection(_connectionString);
+
+        var rows = await connection.QueryAsync(
+            $"SELECT {projection} FROM \"{safeTable}\" WHERE \"{safeColumn}\" IN ({string.Join(", ", placeholders)})",
+            parameters);
+
+        return rows.Select<dynamic, Dictionary<string, object?>>(raw => ToRow(raw)).ToList();
+    }
+
+    // ── Find Many by column (single value) ─────────────────────
+    public async Task<List<Dictionary<string, object?>>> FindManyByColumnAsync(
+        string tableName, string column, object value,
+        IReadOnlyCollection<string>? columns = null)
+    {
+        var safeTable = _sanitizer.Sanitize(tableName, "table name");
+        var safeColumn = _sanitizer.Sanitize(column, "column name");
+        var projection = BuildProjection(columns);
+
+        using var connection = new NpgsqlConnection(_connectionString);
+
+        var rows = await connection.QueryAsync(
+            $"SELECT {projection} FROM \"{safeTable}\" WHERE \"{safeColumn}\" = @Value",
+            new { Value = CoerceColumnValue(safeColumn, value) });
+
+        return rows.Select<dynamic, Dictionary<string, object?>>(raw => ToRow(raw)).ToList();
+    }
+
+    // ── Find One by column ─────────────────────────────────────
+    public async Task<Dictionary<string, object?>?> FindOneByColumnAsync(
+        string tableName, string column, object value)
+    {
+        var safeTable = _sanitizer.Sanitize(tableName, "table name");
+        var safeColumn = _sanitizer.Sanitize(column, "column name");
+
+        using var connection = new NpgsqlConnection(_connectionString);
+
+        var row = await connection.QueryFirstOrDefaultAsync(
+            $"SELECT * FROM \"{safeTable}\" WHERE \"{safeColumn}\" = @Value",
+            new { Value = CoerceColumnValue(safeColumn, value) });
+
+        return row is null ? null : ToRow(row);
+    }
+
+    private string BuildProjection(IReadOnlyCollection<string>? columns) =>
+        columns is null
+            ? "*"
+            : string.Join(", ", columns.Select(c => $"\"{_sanitizer.Sanitize(c, "column name")}\""));
+
+    // String keys on an id column go through the same coercion as FindOneAsync /
+    // UpdateOneAsync / Delete*; every other value is already typed by Npgsql.
+    private static object CoerceColumnValue(string column, object value) =>
+        column == "id" && value is string id ? CoerceId(id) : value;
+
+    private static Dictionary<string, object?> ToRow(IDictionary<string, object?> row) =>
+        row.ToDictionary(k => k.Key, k => ConvertJsonElement(k.Value));
+
     // ── Insert One ─────────────────────────────────────────────
     public async Task<Dictionary<string, object?>> InsertOneAsync(
         string tableName, Dictionary<string, object?> data)

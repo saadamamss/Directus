@@ -15,6 +15,31 @@ public interface IDynamicTableStore
 
     Task<Dictionary<string, object?>> FindOneAsync(string tableName, string id);
 
+    /// <summary>
+    /// Rows whose <paramref name="column"/> is one of <paramref name="values"/>, unordered.
+    /// <paramref name="columns"/> null means every column; otherwise the projection is
+    /// exactly those columns. Empty <paramref name="values"/> returns an empty list
+    /// without querying.
+    /// </summary>
+    Task<List<Dictionary<string, object?>>> FindManyByColumnAsync(
+        string tableName, string column, IReadOnlyCollection<object> values,
+        IReadOnlyCollection<string>? columns = null);
+
+    /// <summary>
+    /// Rows whose <paramref name="column"/> equals <paramref name="value"/>, unordered.
+    /// <paramref name="columns"/> null means every column.
+    /// </summary>
+    Task<List<Dictionary<string, object?>>> FindManyByColumnAsync(
+        string tableName, string column, object value,
+        IReadOnlyCollection<string>? columns = null);
+
+    /// <summary>
+    /// First row whose <paramref name="column"/> equals <paramref name="value"/>, or
+    /// null when no row matches.
+    /// </summary>
+    Task<Dictionary<string, object?>?> FindOneByColumnAsync(
+        string tableName, string column, object value);
+
     Task<Dictionary<string, object?>> InsertOneAsync(string tableName, Dictionary<string, object?> data);
 
     Task<Dictionary<string, object?>> UpdateOneAsync(string tableName, string id, Dictionary<string, object?> data);
