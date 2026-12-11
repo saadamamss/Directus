@@ -147,7 +147,7 @@ public class DdlService
 
         if (!string.IsNullOrEmpty(resolvedDefault))
         {
-            sql += $" DEFAULT {resolvedDefault}";
+            sql += $" DEFAULT {ToSqlDefault(resolvedDefault)}";
         }
 
         if (required)
@@ -261,17 +261,35 @@ public class DdlService
     private static string ToSqlLiteral(string value) => "'" + value.Replace("'", "''") + "'";
 
     /// <summary>
-    /// The only SQL expressions accepted as a column default on update. Everything else
+    /// The only SQL expressions accepted as a column default. Everything else
     /// is sent as a quoted literal, which keeps user input out of the DDL grammar.
     /// </summary>
     private static readonly Regex SqlDefaultExpression = new(
         @"^(?:CURRENT_DATE|CURRENT_TIMESTAMP|LOCALTIMESTAMP|now\(\)|gen_random_uuid\(\))$",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    /// <summary>A single, already-quoted PostgreSQL string literal (inner quotes doubled).</summary>
+    private static readonly Regex SqlDefaultLiteral = new(
+        @"^'(?:[^']|'')*'$",
+        RegexOptions.Compiled);
+
+    /// <summary>
+    /// Turns a raw SQL column default (expression or literal, Directus-style) into DDL-safe
+    /// text. Passed through unchanged: the <c>NULL</c> keyword, the allowlisted expressions
+    /// above, and an already well-formed quoted literal such as the internal <c>''</c>
+    /// required-string default. Anything else — including bare numbers and booleans — is
+    /// quoted by <see cref="ToSqlLiteral"/> (<c>0</c> becomes <c>'0'</c>); PostgreSQL coerces
+    /// untyped string literals to the column type, so quoting stays type-safe.
+    /// </summary>
     private static string ToSqlDefault(string value)
     {
         var trimmed = value.Trim();
-        return SqlDefaultExpression.IsMatch(trimmed) ? trimmed : ToSqlLiteral(value);
+
+        if (string.Equals(trimmed, "NULL", StringComparison.OrdinalIgnoreCase)) return "NULL";
+        if (SqlDefaultExpression.IsMatch(trimmed)) return trimmed;
+        if (SqlDefaultLiteral.IsMatch(trimmed)) return trimmed;
+
+        return ToSqlLiteral(value);
     }
 
     private static string PkTypeToDbType(string pkType) => pkType switch

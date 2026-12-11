@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using DataForge.IntegrationTests.Infrastructure;
 
 namespace DataForge.IntegrationTests;
@@ -96,6 +97,153 @@ public sealed class FieldSchemaTests
 
         Assert.Equal(1, await HasColumnDefaultAsync(collection, "code"));
     }
+
+    [Fact]
+    public async Task Hostile_default_on_create_is_escaped_and_never_executed()
+    {
+        var collection = ApiTestExtensions.Unique("it_ddl");
+        var collectionId = await _api.CreateCollectionIdAsync(collection);
+        var hostile = $"x'; DROP TABLE \"{collection}\"; --";
+
+        var create = await _api.CreateFieldAsync(collectionId, new
+        {
+            field = "guarded",
+            type = "STRING",
+            schema = new { defaultValue = hostile }
+        });
+        await create.EnsureSuccessAsync("create field with hostile default");
+
+        // The payload must have stayed inside a string literal: table intact, default set.
+        Assert.Equal(1, await TableExistsAsync(collection));
+
+        var storedDefault = await ColumnDefaultAsync(collection, "guarded");
+        Assert.NotNull(storedDefault);
+        Assert.StartsWith("'", storedDefault);
+        Assert.Contains("x'';", storedDefault);
+    }
+
+    [Fact]
+    public async Task Hostile_default_on_patch_is_escaped_and_never_executed()
+    {
+        var collection = ApiTestExtensions.Unique("it_ddlp");
+        var collectionId = await _api.CreateCollectionIdAsync(collection);
+
+        var create = await _api.CreateFieldAsync(collectionId, new { field = "guarded", type = "STRING" });
+        await create.EnsureSuccessAsync("create field");
+        var fieldId = (await create.DataAsync())
+            .GetProperty("meta").GetProperty("id").GetInt32();
+
+        var hostile = $"x'; DROP TABLE \"{collection}\"; --";
+        var patch = await _api.Client.PatchAsJsonAsync(
+            $"/api/v1/collections/{collectionId}/fields/{fieldId}",
+            new { schema = new { defaultValue = hostile } });
+        await patch.EnsureSuccessAsync("patch field with hostile default");
+
+        Assert.Equal(1, await TableExistsAsync(collection));
+
+        var storedDefault = await ColumnDefaultAsync(collection, "guarded");
+        Assert.NotNull(storedDefault);
+        Assert.Contains("x'';", storedDefault);
+    }
+
+    [Fact]
+    public async Task Quoted_numeric_default_is_coerced_for_integer_columns()
+    {
+        var collection = ApiTestExtensions.Unique("it_int");
+        var collectionId = await _api.CreateCollectionIdAsync(collection);
+
+        await _api.CreateFieldAsync(collectionId, new
+        {
+            field = "count",
+            type = "INTEGER",
+            schema = new { defaultValue = "0" }
+        }, "count");
+
+        var itemId = await _api.CreateItemIdAsync(collection, new { });
+        var read = await _api.Client.GetAsync($"/api/v1/items/{collection}/{itemId}");
+        await read.EnsureSuccessAsync("read item");
+
+        Assert.Equal(0, (await read.DataAsync()).GetProperty("count").GetInt32());
+    }
+
+    [Fact]
+    public async Task Numeric_looking_default_stays_text_for_string_columns()
+    {
+        var collection = ApiTestExtensions.Unique("it_str");
+        var collectionId = await _api.CreateCollectionIdAsync(collection);
+
+        await _api.CreateFieldAsync(collectionId, new
+        {
+            field = "code",
+            type = "STRING",
+            schema = new { defaultValue = "0" }
+        }, "code");
+
+        var storedDefault = await ColumnDefaultAsync(collection, "code");
+        Assert.NotNull(storedDefault);
+        Assert.StartsWith("'0'", storedDefault);
+
+        var itemId = await _api.CreateItemIdAsync(collection, new { });
+        var read = await _api.Client.GetAsync($"/api/v1/items/{collection}/{itemId}");
+        await read.EnsureSuccessAsync("read item");
+
+        Assert.Equal("0", (await read.DataAsync()).GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task Expression_default_is_stored_unquoted_on_create()
+    {
+        var collection = ApiTestExtensions.Unique("it_expr");
+        var collectionId = await _api.CreateCollectionIdAsync(collection);
+
+        await _api.CreateFieldAsync(collectionId, new
+        {
+            field = "started_on",
+            type = "DATE",
+            schema = new { defaultValue = "CURRENT_DATE" }
+        }, "started_on");
+
+        var storedDefault = await ColumnDefaultAsync(collection, "started_on");
+        Assert.NotNull(storedDefault);
+        Assert.StartsWith("CURRENT_DATE", storedDefault);
+    }
+
+    [Fact]
+    public async Task Null_keyword_default_stays_null_not_the_string_null()
+    {
+        var collection = ApiTestExtensions.Unique("it_null");
+        var collectionId = await _api.CreateCollectionIdAsync(collection);
+
+        await _api.CreateFieldAsync(collectionId, new
+        {
+            field = "finished_on",
+            type = "DATE",
+            schema = new { defaultValue = "NULL" }
+        }, "finished_on");
+
+        // PostgreSQL records an explicit DEFAULT NULL as "no default" (empty column_default),
+        // but never as the text 'NULL'.
+        var storedDefault = await ColumnDefaultAsync(collection, "finished_on") ?? "";
+        Assert.DoesNotContain("'NULL'", storedDefault, StringComparison.OrdinalIgnoreCase);
+        if (storedDefault.Length > 0)
+            Assert.StartsWith("NULL", storedDefault, StringComparison.OrdinalIgnoreCase);
+
+        // The real proof: the column stays NULL when a row is written without it.
+        var itemId = await _api.CreateItemIdAsync(collection, new { });
+        var read = await _api.Client.GetAsync($"/api/v1/items/{collection}/{itemId}");
+        await read.EnsureSuccessAsync("read item with NULL default");
+
+        Assert.Equal(JsonValueKind.Null, (await read.DataAsync()).GetProperty("finished_on").ValueKind);
+    }
+
+    private static async Task<string?> ColumnDefaultAsync(string table, string column) =>
+        await TestDatabase.ScalarAsync<string>("""
+            SELECT column_default
+            FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = $1
+              AND column_name = $2
+            """, table, column);
 
     private static Task<long> HasColumnDefaultAsync(string table, string column) =>
         TestDatabase.CountAsync("""
