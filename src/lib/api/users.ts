@@ -1,20 +1,8 @@
 import apiClient from "./client";
+import type { UpdateUserPayload, User } from "@/types/api";
 
-export interface User {
-  id: string;
-  name: string;
-  email: string;
-  avatar: string | null;
-  isActive: boolean;
-  emailVerified: boolean;
-  roles: string[];
-  createdAt: string;
-}
-
-export interface UpdateUserPayload {
-  name?: string;
-  avatar?: string;
-}
+// Re-exported so `import type { X } from "@/lib/api/users"` keeps working.
+export type { UpdateUserPayload, User };
 
 export async function updateUser(id: string, payload: UpdateUserPayload): Promise<User> {
   const { data } = await apiClient.patch(`/users/${id}`, payload);

@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Loader2, ChevronRight, List, Check } from "lucide-react";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { X, Loader2, ChevronRight, List, Check, Search } from "lucide-react";
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
-import { useItems } from "@/lib/query/hooks/items";
+import { fetchItems } from "@/lib/api/items";
 import { useFields } from "@/lib/query/hooks/fields";
 import { useAppStore } from "@/stores/appStore";
 import type { Item } from "@/lib/api/items";
@@ -16,6 +17,9 @@ interface RelatedItemsDrawerProps {
   onClose: () => void;
 }
 
+const PAGE_SIZE = 50;
+const SEARCH_DEBOUNCE_MS = 250;
+
 export function RelatedItemsDrawer({
   open,
   collectionName,
@@ -23,25 +27,57 @@ export function RelatedItemsDrawer({
   onClose,
 }: RelatedItemsDrawerProps) {
   const [selectedItem, setSelectedItem] = useState<Item | null>(null);
-  const [page] = useState(1);
-  const { data: itemsData, isLoading } = useItems(collectionName, { page, limit: 100 });
-  const items: Item[] = itemsData?.items ?? [];
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
   const { collections } = useAppStore();
   const collection = collections?.find((c) => c.meta.name === collectionName);
   const collectionId = collection?.meta.id;
   const { data: fields } = useFields(collectionId);
+
+  // Reset search/selection whenever the drawer opens on a (possibly new) collection.
+  useEffect(() => {
+    if (!open) {
+      setSelectedItem(null);
+      return;
+    }
+    setSelectedItem(null);
+    setSearchInput("");
+    setSearch("");
+  }, [open, collectionName]);
+
+  // Debounce typing so each keystroke does not hit the API.
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(searchInput.trim()), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  const {
+    data,
+    isLoading,
+    isFetchingNextPage,
+    hasNextPage,
+    fetchNextPage,
+  } = useInfiniteQuery({
+    queryKey: ["items", collectionName, { search, limit: PAGE_SIZE }],
+    queryFn: ({ pageParam }) =>
+      fetchItems(collectionName, {
+        page: pageParam,
+        limit: PAGE_SIZE,
+        ...(search ? { search } : {}),
+      }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage) => (lastPage.hasNext ? lastPage.page + 1 : undefined),
+    enabled: open && !!collectionName,
+  });
+
+  const items: Item[] = data?.pages.flatMap((page) => page.items) ?? [];
+  const total = data?.pages[0]?.total ?? 0;
 
   const sortedFields = fields
     ? [...fields].filter((f) => !f.meta.isSystem).sort((a, b) => a.meta.sortOrder - b.meta.sortOrder)
     : [];
 
   const visibleFields = sortedFields.filter((f) => f.meta.hidden !== true);
-
-  useEffect(() => {
-    if (!open) {
-      setSelectedItem(null);
-    }
-  }, [open]);
 
   const handleSelect = () => {
     if (selectedItem) {
@@ -85,6 +121,20 @@ export function RelatedItemsDrawer({
             </div>
           </div>
 
+          <div className="shrink-0 border-b border-[#E5E7EB] px-4 py-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]" />
+              <input
+                type="search"
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+                placeholder={`Search ${collectionName}`}
+                aria-label={`Search ${collectionName}`}
+                className="h-9 w-full rounded-md border border-[#E5E7EB] bg-white pl-9 pr-3 text-sm text-[#111827] placeholder:text-[#9CA3AF] focus:border-primary focus:outline-none"
+              />
+            </div>
+          </div>
+
           <div className="flex-1 overflow-y-auto">
             {isLoading ? (
               <div className="flex h-full items-center justify-center">
@@ -95,7 +145,11 @@ export function RelatedItemsDrawer({
                 <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#E2E8F0]">
                   <List className="h-6 w-6 text-[#64748B]" />
                 </div>
-                <p className="text-sm text-[#6B7280]">No items in this collection.</p>
+                <p className="text-sm text-[#6B7280]">
+                  {search
+                    ? `No items match "${search}".`
+                    : "No items in this collection."}
+                </p>
               </div>
             ) : (
               <table className="w-full">
@@ -149,6 +203,24 @@ export function RelatedItemsDrawer({
               </table>
             )}
           </div>
+
+          {!isLoading && total > 0 && (
+            <div className="flex shrink-0 items-center justify-between border-t border-[#E5E7EB] px-4 py-2">
+              <span className="text-xs text-[#6B7280]">
+                Showing {items.length} of {total}
+              </span>
+              {hasNextPage && (
+                <button
+                  type="button"
+                  onClick={() => fetchNextPage()}
+                  disabled={isFetchingNextPage}
+                  className="rounded-md border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-medium text-[#475569] hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isFetchingNextPage ? "Loading…" : "Load more"}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </DrawerContent>
     </Drawer>

@@ -14,26 +14,22 @@ import { useAppStore } from "@/stores/appStore";
 import type { CollectionResponse } from "@/types/api";
 
 export default function RelationshipTab({
-  rawType,
   selectedInterface,
   relation,
   onRelationChange,
   collectionName,
   allCollections,
   fieldKey,
-  setRawType,
   correspondingField,
   onCorrespondingFieldChange,
   isEditing,
 }: {
-  rawType: string;
   selectedInterface: string | null;
   relation: import("@/lib/api/fields").RelationDto | null;
   onRelationChange: (r: import("@/lib/api/fields").RelationDto | null) => void;
   collectionName?: string;
   allCollections: CollectionResponse[];
   fieldKey: string;
-  setRawType: (value: string) => void;
   correspondingField: { enabled: boolean; fieldKey: string };
   onCorrespondingFieldChange: (v: { enabled: boolean; fieldKey: string }) => void;
   isEditing: boolean;
@@ -231,6 +227,11 @@ export default function RelationshipTab({
             <div className="flex h-[54px] items-center rounded-md border-2 border-[#E5E7EB] bg-[#F9FAFB] px-3 text-sm text-[#6B7280]">
               {fieldKey || "—"}
             </div>
+            {!isEditing && (
+              <p className="mt-1 text-xs text-[#9CA3AF]">
+                Auto-filled; edit it in Schema → Key.
+              </p>
+            )}
           </div>
           <div>
             <label className="mb-1.5 block text-sm font-medium text-[#111827]">

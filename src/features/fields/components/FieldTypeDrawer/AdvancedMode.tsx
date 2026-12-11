@@ -31,6 +31,7 @@ export default function AdvancedMode({
   allCollections,
   isStandardPreset,
   typeDisabled,
+  interfaceLocked,
   // Schema state
   fieldKey,
   setFieldKey,
@@ -44,7 +45,6 @@ export default function AdvancedMode({
   setIsUnique,
   isIndexed,
   setIsIndexed,
-  setRawType,
   // Field state
   isReadonly,
   setIsReadonly,
@@ -82,6 +82,7 @@ export default function AdvancedMode({
   allCollections: CollectionResponse[];
   isStandardPreset?: boolean;
   typeDisabled?: boolean;
+  interfaceLocked?: boolean;
   // Schema state
   fieldKey: string;
   setFieldKey: (v: string) => void;
@@ -95,7 +96,6 @@ export default function AdvancedMode({
   setIsUnique: (v: boolean) => void;
   isIndexed: boolean;
   setIsIndexed: (v: boolean) => void;
-  setRawType: (value: string) => void;
   // Field state
   isReadonly: boolean;
   setIsReadonly: (v: boolean) => void;
@@ -197,6 +197,7 @@ export default function AdvancedMode({
               rawType={rawType}
               selectedInterface={selectedInterface}
               onInterfaceChange={onInterfaceChange}
+              locked={interfaceLocked}
               choices={choices}
               onChoicesChange={onChoicesChange}
               colors={colors}
@@ -210,14 +211,12 @@ export default function AdvancedMode({
           </div>
           <div className={tabStyles("Relationship")}>
             <RelationshipTab
-              rawType={rawType}
               selectedInterface={selectedInterface}
               relation={relation}
               onRelationChange={handleRelationChange}
               collectionName={collectionName}
               allCollections={allCollections}
               fieldKey={fieldKey}
-              setRawType={setRawType}
               correspondingField={correspondingField}
               onCorrespondingFieldChange={onCorrespondingFieldChange}
               isEditing={!!editingField}

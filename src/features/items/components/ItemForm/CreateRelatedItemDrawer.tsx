@@ -10,9 +10,9 @@ import { uploadFile, fetchFileInfo } from "@/lib/api/upload";
 import type { FieldResponse } from "@/lib/api/fields";
 import type { Item } from "@/lib/api/items";
 import type { FileInfo } from "@/lib/api/upload";
-import ItemFormField from "@/features/items/components/ItemForm/ItemFormField";
-import FilesField from "@/features/items/components/ItemForm/fields/FilesField";
-import FileLibraryDrawer from "@/components/files/FileLibraryDrawer";
+import ItemFormField from "./ItemFormField";
+import FilesField from "./fields/FilesField";
+import FileLibraryDrawer from "@/features/files/components/FileLibraryDrawer";
 import { NUMBER_TYPES } from "@/shared/constants/fieldTypes";
 
 interface CreateRelatedItemDrawerProps {

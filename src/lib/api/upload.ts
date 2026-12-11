@@ -1,15 +1,8 @@
 import apiClient from "./client";
+import type { FileInfo } from "@/types/api";
 
-export interface FileInfo {
-  id: string;
-  filename_disk: string;
-  filename_download: string;
-  type: string;
-  filesize: number;
-  width: number | null;
-  height: number | null;
-  url: string;
-}
+// Re-exported so `import type { X } from "@/lib/api/upload"` keeps working.
+export type { FileInfo };
 
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 

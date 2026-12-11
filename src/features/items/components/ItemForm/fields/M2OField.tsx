@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useItem } from "@/lib/query/hooks/items";
 import { useAppStore } from "@/stores/appStore";
 import { RelatedItemsDrawer } from "@/components/ui/RelatedItemsDrawer";
-import { CreateRelatedItemDrawer } from "@/components/ui/CreateRelatedItemDrawer";
+import { CreateRelatedItemDrawer } from "@/features/items/components/ItemForm/CreateRelatedItemDrawer";
 import type { FieldResponse } from "@/lib/api/fields";
 import type { Item } from "@/lib/api/items";
 

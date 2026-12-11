@@ -1,19 +1,24 @@
 import apiClient from "./client";
+import type { Item, PaginatedResult } from "@/types/api";
 
-export interface Item {
-  id: number;
-  [key: string]: unknown;
-}
+// `Item` is mirrored once in `@/types/api`; re-exported for existing import sites.
+export type { Item };
 
-export interface ItemsResponse {
-  items: Item[];
-  total: number;
-  totalPages: number;
-}
+/** Item list envelope — the backend's `PaginatedResult<Item>`. */
+export type ItemsResponse = PaginatedResult<Item>;
+
+// ── API calls ───────────────────────────────────────────────────────────────
 
 export async function fetchItems(
   collectionName: string,
-  params?: { page?: number; limit?: number; search?: string }
+  params?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    fields?: string;
+    /** Directus-style filter as a JSON string, e.g. JSON.stringify({ title: { _eq: "Hello" } }) */
+    filter?: string;
+  }
 ): Promise<ItemsResponse> {
   const { data } = await apiClient.get(`/items/${collectionName}`, { params });
   return data;

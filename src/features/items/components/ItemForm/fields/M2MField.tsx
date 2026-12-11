@@ -2,10 +2,10 @@
 
 import { FolderOpen, Plus, X } from "lucide-react";
 import { useState } from "react";
-import { useItems } from "@/lib/query/hooks/items";
+import { useItemsByIds } from "@/lib/query/hooks/items";
 import { useAppStore } from "@/stores/appStore";
 import { RelatedItemsDrawer } from "@/components/ui/RelatedItemsDrawer";
-import { CreateRelatedItemDrawer } from "@/components/ui/CreateRelatedItemDrawer";
+import { CreateRelatedItemDrawer } from "@/features/items/components/ItemForm/CreateRelatedItemDrawer";
 import type { FieldResponse } from "@/lib/api/fields";
 import type { Item } from "@/lib/api/items";
 
@@ -61,8 +61,7 @@ export default function M2MField({ field, value, onChange, collectionName }: Pro
   const enableSelect = opts?.enableSelect !== false;
   const childIds = Array.isArray(value) ? (value as number[]) : [];
 
-  const { data: childItemsData } = useItems(childCollection, { limit: 100 });
-  const childItems = childItemsData?.items ?? [];
+  const { items: childItems } = useItemsByIds(childCollection, childIds);
 
   const [selectDrawerOpen, setSelectDrawerOpen] = useState(false);
   const [createDrawerOpen, setCreateDrawerOpen] = useState(false);
@@ -96,10 +95,10 @@ export default function M2MField({ field, value, onChange, collectionName }: Pro
         ) : (
           <div className="divide-y divide-[#E5E7EB]">
             {childIds.map((id) => {
-              const item = childItems.find((ci) => ci.id === id);
+              const item = childItems.get(id);
               const display = item
                 ? renderTemplate(displayTemplate, item as Record<string, unknown>)
-                : String(id);
+                : `#${id}`;
               return (
                 <div
                   key={id}

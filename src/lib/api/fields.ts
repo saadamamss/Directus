@@ -1,96 +1,28 @@
 import apiClient from "./client";
+import type {
+  CreateFieldPayload,
+  FieldMeta,
+  FieldMetaPayload,
+  FieldResponse,
+  FieldSchema,
+  FieldSchemaPayload,
+  ReorderFieldDto,
+  RelationDto,
+  UpdateFieldPayload,
+} from "@/types/api";
 
-export interface FieldMeta {
-  id: number;
-  collectionId: number;
-  name: string;
-  label: string;
-  required: boolean;
-  sortOrder: number;
-  hidden: boolean;
-  readonly: boolean;
-  searchable: boolean;
-  width: string;
-  note: string | null;
-  interface: string | null;
-  special: string | null;
-  options: Record<string, unknown> | null;
-  isSystem: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface FieldSchema {
-  dbType: string;
-  defaultValue: string | null;
-  maxLength: number | null;
-  isUnique: boolean;
-  isIndexed: boolean;
-  isNullable: boolean;
-}
-
-export interface FieldResponse {
-  collection: string;
-  field: string;
-  type: string;
-  meta: FieldMeta;
-  schema: FieldSchema;
-}
-
-export interface ReorderFieldDto {
-  id: number;
-  sortOrder: number;
-}
-
-export interface FieldMetaPayload {
-  interface?: string;
-  width?: string;
-  required?: boolean;
-  readonly?: boolean;
-  hidden?: boolean;
-  searchable?: boolean;
-  note?: string;
-  options?: Record<string, unknown>;
-}
-
-export interface FieldSchemaPayload {
-  name?: string;
-  table?: string;
-  dataType?: string;
-  defaultValue?: string;
-  maxLength?: number;
-  isNullable?: boolean;
-  isUnique?: boolean;
-  isIndexed?: boolean;
-}
-
-export interface RelationDto {
-  type: string;
-  relatedCollection: string;
-  foreignKey?: string;
-  junctionCollection?: string;
-  junctionField?: string;
-  relatedJunctionField?: string;
-  onDeselect?: string;
-  onDelete?: string;
-  onDeleteRelated?: string;
-}
-
-export interface CreateFieldPayload {
-  field: string;
-  type: string;
-  meta?: FieldMetaPayload;
-  schema?: FieldSchemaPayload;
-  relation?: RelationDto;
-}
-
-export interface UpdateFieldPayload {
-  field?: string;
-  type?: string;
-  label?: string;
-  meta?: FieldMetaPayload;
-  schema?: FieldSchemaPayload;
-}
+// Re-exported so `import type { X } from "@/lib/api/fields"` keeps working.
+export type {
+  CreateFieldPayload,
+  FieldMeta,
+  FieldMetaPayload,
+  FieldResponse,
+  FieldSchema,
+  FieldSchemaPayload,
+  ReorderFieldDto,
+  RelationDto,
+  UpdateFieldPayload,
+};
 
 export async function fetchFields(collectionId: number): Promise<FieldResponse[]> {
   const { data } = await apiClient.get(`/collections/${collectionId}/fields`);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import type { FieldResponse, RelationDto } from "@/lib/api/fields";
 import type { FieldType as BackendFieldType } from "@/lib/api/help";
 import { useAppStore } from "@/stores/appStore";
@@ -67,9 +67,14 @@ export function useAdvancedFieldForm(
     fieldKey: string;
   }>({ enabled: false, fieldKey: "" });
 
+  // Tracks the last key we auto-generated for an m2o relation, so changing the
+  // related collection can replace it without ever clobbering a user-typed key.
+  const autoKeyRef = useRef<string | null>(null);
+
   const syncFormFromField = (field: FieldResponse | null) => {
     setActiveTab("Schema");
     setRawType((field?.type as string) || "STRING");
+    autoKeyRef.current = null;
     const fieldMeta = field?.meta as Record<string, unknown> | undefined;
     const storedInterface = (fieldMeta?.interface as string) || null;
     const opts = fieldMeta?.options as Record<string, unknown> | null;
@@ -296,7 +301,10 @@ export function useAdvancedFieldForm(
     ) {
       setRawType("ALIAS");
     }
-  }, [selectedInterface]);    // When related collection changes for M2O, sync type to match the collection's PK type
+  }, [selectedInterface]);
+
+  // When the related collection changes for M2O, sync the type to the
+  // collection's PK type and auto-fill the key (FK column) for new fields.
   useEffect(() => {
     if (selectedInterface === "m2o") {
       if (relation?.relatedCollection) {
@@ -315,16 +323,29 @@ export function useAdvancedFieldForm(
           };
           setRawType(typeMap[pkType] || "BIGINT");
         }
+
+        if (!editingField) {
+          const previousAuto = autoKeyRef.current;
+          const autoKey = `${relation.relatedCollection}_id`;
+          setFieldKey((prev) => (!prev || prev === previousAuto ? autoKey : prev));
+          autoKeyRef.current = autoKey;
+        }
       } else {
         // Reset rawType when no related collection is selected
         // This allows UI to show "determined by relation" placeholder
         setRawType("");
       }
     }
-  }, [selectedInterface, relation?.relatedCollection]);
+  }, [selectedInterface, relation?.relatedCollection, editingField]);
 
   const isStandardPreset = preset === 'standard';
   const isM2O = selectedInterface === "m2o";
+  // Presets pick a structural interface (single/multiple file, m2o, o2m, m2m);
+  // once chosen the user must not be able to deselect it. "standard" stays free.
+  const interfaceLocked =
+    !editingField &&
+    preset !== undefined &&
+    preset !== "standard";
   const handleTypeChange = (t: string) => {
     if (!isM2O) setRawType(t);
   };
@@ -531,7 +552,8 @@ export function useAdvancedFieldForm(
   };
 
   return {
-  typeDisabled: selectedInterface === "m2o" || selectedInterface === "o2m",
+    typeDisabled: selectedInterface === "m2o" || selectedInterface === "o2m",
+    interfaceLocked,
     activeTab,
     onTabChange: setActiveTab,
     rawType,

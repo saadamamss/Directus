@@ -12,6 +12,7 @@ import M2OField from "./fields/M2OField";
 import O2MField from "./fields/O2MField";
 import M2MField from "./fields/M2MField";
 import { ToggleField, DropdownField, RadioButtonsField, ColorField, SliderField } from "./fields/interface-fields";
+import { NUMBER_TYPES } from "@/shared/constants/fieldTypes";
 
 export interface FieldRendererProps {
   field: FieldResponse;
@@ -23,9 +24,11 @@ export interface FieldRendererProps {
   onUploadClick: (fieldName: string) => void;
   onLibraryClick: (fieldName: string) => void;
   onFileRemove: (fieldName: string, fileId: string) => void;
+  /** Inline validation message for this field, if any. */
+  error?: string;
 }
 
-export default function ItemFormField({
+function renderField({
   field,
   value,
   onChange,
@@ -99,14 +102,28 @@ export default function ItemFormField({
       return <TextField field={field} value={value} onChange={onChange} />;
     case "BOOLEAN":
       return <BooleanField field={field} value={value} onChange={onChange} />;
-    case "INTEGER":
-    case "BIGINT":
-    case "FLOAT":
-    case "DECIMAL":
-      return <NumberField field={field} value={value} onChange={onChange} />;
     case "DATE":
       return <DateField field={field} value={value} onChange={onChange} />;
     default:
+      if (type && NUMBER_TYPES.has(type)) {
+        return <NumberField field={field} value={value} onChange={onChange} />;
+      }
       return <StringField field={field} value={value} onChange={onChange} />;
   }
+}
+
+export default function ItemFormField(props: FieldRendererProps) {
+  const content = renderField(props);
+  const { error } = props;
+  if (!error) return content;
+
+  const errorId = `field-error-${props.field.field}`;
+  return (
+    <div role="group" aria-invalid aria-describedby={errorId}>
+      {content}
+      <p id={errorId} role="alert" className="mt-1 text-xs text-red-500">
+        {error}
+      </p>
+    </div>
+  );
 }

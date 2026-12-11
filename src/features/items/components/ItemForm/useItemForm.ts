@@ -13,8 +13,30 @@ import {
 } from "@/lib/query/hooks/items";
 import { uploadFile, fetchFileInfo } from "@/lib/api/upload";
 import type { FileInfo } from "@/lib/api/upload";
-import type { FieldResponse } from "@/lib/api/fields";
 import { NUMBER_TYPES } from "@/shared/constants/fieldTypes";
+import { buildItemPayload } from "./itemPayload";
+import {
+  findMissingRequired,
+  isFormDirty,
+  mapApiFieldError,
+  REQUIRED_FIELD_MESSAGE,
+} from "./validation";
+
+/** Scroll the field into view and focus its first control (first invalid field). */
+function focusField(fieldName: string) {
+  if (typeof document === "undefined") return;
+  requestAnimationFrame(() => {
+    const wrapper = document.querySelector<HTMLElement>(
+      `[data-field="${fieldName}"]`,
+    );
+    if (!wrapper) return;
+    wrapper.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    const control = wrapper.querySelector<HTMLElement>(
+      "input, textarea, select, button, [tabindex]",
+    );
+    (control ?? wrapper).focus?.({ preventScroll: true });
+  });
+}
 
 export function useItemForm() {
   const params = useParams();
@@ -24,6 +46,12 @@ export function useItemForm() {
   const isCreate = itemId === "%2B";
   const { setLastAccessedCollection, collections, fields: allFields, initialized } = useAppStore();
   const [values, setValues] = useState<Record<string, unknown>>({});
+  /** Snapshot of the loaded values, used for the unsaved-changes check. */
+  const [initialValues, setInitialValues] = useState<Record<string, unknown>>(
+    {},
+  );
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saved, setSaved] = useState(false);
   const [fileInfos, setFileInfos] = useState<Record<string, FileInfo>>({});
   const [filesFieldData, setFilesFieldData] = useState<
     Record<string, FileInfo[]>
@@ -66,6 +94,7 @@ export function useItemForm() {
         }
       }
       setValues(initial);
+      setInitialValues(initial);
     }
   }, [isCreate, fields]);
 
@@ -73,8 +102,22 @@ export function useItemForm() {
     if (itemData) {
       const { id: _, ...rest } = itemData;
       setValues(rest);
+      setInitialValues(rest);
     }
   }, [itemData]);
+
+  const dirty = isFormDirty(initialValues, values, filesFieldData);
+
+  // Warn on tab close/reload only while there is work that would be lost.
+  useEffect(() => {
+    if (!dirty || saved) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [dirty, saved]);
 
   const imageFields = fields.filter((f) => f.meta.interface === "image");
   const filesFields = fields.filter((f) => f.meta.interface === "files");
@@ -114,6 +157,15 @@ export function useItemForm() {
       }
     }
   }, [values, filesFields, fileInfos]);
+
+  const clearFieldError = (fieldName: string) => {
+    setErrors((prev) => {
+      if (!(fieldName in prev)) return prev;
+      const next = { ...prev };
+      delete next[fieldName];
+      return next;
+    });
+  };
 
   const handleUploadClick = (fieldName: string) => {
     const field = fields.find((f) => f.field === fieldName);
@@ -159,11 +211,13 @@ export function useItemForm() {
       setFileInfos((prev) => ({ ...prev, [results[0].id]: results[0] }));
     }
 
+    if (results.length > 0) clearFieldError(uploadingField);
     e.target.value = "";
     setUploadingField(null);
   };
 
   const handleLibrarySelect = async (fieldName: string, fileId: string) => {
+    clearFieldError(fieldName);
     const field = fields.find((f) => f.field === fieldName);
     if (field?.meta.interface === "files") {
       if (!fileInfos[fileId]) {
@@ -199,27 +253,19 @@ export function useItemForm() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    const fieldMap = new Map(
-      fields.map((f: FieldResponse) => [f.field, f]),
-    );
-    const payload: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(values)) {
-      const field = fieldMap.get(key);
-      if (!field) continue;
 
-      if (field.type === "BOOLEAN") {
-        payload[key] = value === true || value === "true" || value === 1;
-      } else if (NUMBER_TYPES.has(field.type)) {
-        const num = value === "" || value == null ? null : Number(value);
-        payload[key] = Number.isNaN(num) ? null : num;
-      } else {
-        payload[key] = value;
-      }
+    const missing = findMissingRequired(fields, values, filesFieldData);
+    if (missing.length > 0) {
+      setErrors(
+        Object.fromEntries(missing.map((name) => [name, REQUIRED_FIELD_MESSAGE])),
+      );
+      toast.error("Fix the highlighted fields");
+      focusField(missing[0]);
+      return;
     }
 
-    for (const [key, files] of Object.entries(filesFieldData)) {
-      payload[key] = files.map((f) => f.id);
-    }
+    setErrors({});
+    const payload = buildItemPayload(fields, values, filesFieldData);
 
     try {
       if (isCreate) {
@@ -229,11 +275,22 @@ export function useItemForm() {
         await updateItemMutation.mutateAsync({ id: Number(itemId), payload });
         toast.success("Item updated");
       }
+      setSaved(true);
       setLastCollectionCookie(collectionName);
       setLastAccessedCollection(collectionName);
       router.push(`/admin/content/${collectionName}`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to save item");
+      const mapped = mapApiFieldError(
+        e instanceof Error ? e.message : "",
+        fields,
+      );
+      if (mapped.field) {
+        setErrors((prev) => ({ ...prev, [mapped.field as string]: mapped.message }));
+        focusField(mapped.field);
+        toast.error("Fix the highlighted fields");
+      } else {
+        toast.error(e instanceof Error ? e.message : "Failed to save item");
+      }
     }
   };
 
@@ -241,11 +298,17 @@ export function useItemForm() {
     if (!confirm("Delete this item?")) return;
     try {
       await deleteItemsMutation.mutateAsync([Number(itemId)]);
+      setSaved(true);
       toast.success("Item deleted");
       router.push(`/admin/content/${collectionName}`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to delete item");
     }
+  };
+
+  const handleBack = () => {
+    if (dirty && !saved && !confirm("Discard unsaved changes?")) return;
+    window.history.back();
   };
 
   const saving = createItemMutation.isPending || updateItemMutation.isPending;
@@ -269,6 +332,8 @@ export function useItemForm() {
     loading,
     title,
     values,
+    errors,
+    dirty,
     fileInfos,
     filesFieldData,
     fileInputRef,
@@ -279,6 +344,8 @@ export function useItemForm() {
     handleLibrarySelect,
     handleSave,
     handleDelete,
+    handleBack,
+    clearFieldError,
     setValues,
     setLibraryPickerField,
     setFileInfos,

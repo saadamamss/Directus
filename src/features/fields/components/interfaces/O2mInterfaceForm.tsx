@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { ChevronDown } from "lucide-react";
 import {
   Select,
@@ -10,58 +10,9 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { useAppStore } from "@/stores/appStore";
-import type { FieldResponse } from "@/lib/api/fields";
-import type { RelationResponse } from "@/lib/api/relations";
-import type { CollectionResponse } from "@/types/api";
-import TreeNode, { type FieldNode } from "@/shared/ui/tree-select";
+import TreeNode from "@/shared/ui/tree-select";
+import { buildFieldBranch, createFieldBranchLoader } from "./field-branch";
 
-function getFieldBranch(
-  relations: RelationResponse[],
-  fields: FieldResponse[],
-  collections: CollectionResponse[],
-  collectionName: string,
-  parentKey: string = "",
-  depth: number = 0,
-  maxDepth: number = 15
-): FieldNode[] {
-  if (depth >= maxDepth) return [];
-
-  const collection = collections.find((c) => c.meta.name === collectionName);
-  if (!collection) return [];
-
-  const collectionFields = fields.filter(
-    (f) => f.meta.collectionId === collection.meta.id
-  );
-
-  return collectionFields.map((field) => {
-    const special = field.meta.special ?? "";
-    const isRelation = ["m2o", "o2m", "m2m", "files"].includes(special);
-    const currentKey = parentKey
-      ? `${parentKey}.${field.field}`
-      : field.field;
-
-    const node: FieldNode = {
-      key: currentKey,
-      label: field.meta.label || field.field,
-      field: field.field,
-      collection: collectionName,
-      type: isRelation ? "relation" : "field",
-      depth,
-      hasChildren: false,
-    };
-
-    if (isRelation) {
-      node.hasChildren = relations.some(
-        (r) =>
-          (r.collection === collectionName && r.field === field.field) ||
-          (r.meta.oneCollection === collectionName &&
-            r.meta.oneField === field.field)
-      );
-    }
-
-    return node;
-  });
-}
 
 export default function O2mInterfaceForm({
   relation,
@@ -87,7 +38,7 @@ export default function O2mInterfaceForm({
   const treeNodes = useMemo(
     () =>
       relatedCollectionName
-        ? getFieldBranch(
+        ? buildFieldBranch(
             relations,
             fields,
             collections,
@@ -100,44 +51,8 @@ export default function O2mInterfaceForm({
     [relatedCollectionName, relations, fields, collections]
   );
 
-  const loadChildren = useCallback(
-    (node: FieldNode): FieldNode[] => {
-      if (!node.hasChildren) return [];
-
-      let rel = relations.find(
-        (r) => r.collection === node.collection && r.field === node.field
-      );
-      if (rel) {
-        return getFieldBranch(
-          relations,
-          fields,
-          collections,
-          rel.relatedCollection,
-          node.key,
-          node.depth + 1,
-          15
-        );
-      }
-
-      rel = relations.find(
-        (r) =>
-          r.meta.oneCollection === node.collection &&
-          r.meta.oneField === node.field
-      );
-      if (rel) {
-        return getFieldBranch(
-          relations,
-          fields,
-          collections,
-          rel.collection,
-          node.key,
-          node.depth + 1,
-          15
-        );
-      }
-
-      return [];
-    },
+  const loadChildren = useMemo(
+    () => createFieldBranchLoader(relations, fields, collections),
     [relations, fields, collections]
   );
 

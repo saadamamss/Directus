@@ -13,6 +13,7 @@ export default function InterfaceTab({
   rawType,
   selectedInterface,
   onInterfaceChange,
+  locked = false,
   choices,
   onChoicesChange,
   colors,
@@ -26,6 +27,7 @@ export default function InterfaceTab({
   rawType: string;
   selectedInterface: string | null;
   onInterfaceChange: (v: string | null) => void;
+  locked?: boolean;
   choices?: { text: string; value: string }[];
   onChoicesChange?: (items: { text: string; value: string }[]) => void;
   colors?: { name: string; color: string }[];
@@ -36,7 +38,16 @@ export default function InterfaceTab({
   fieldOptions?: Record<string, unknown>;
   isEditing: boolean;
 }) {
-  const interfaces = interfacesByType[rawType] || [];
+  const interfacesForType = interfacesByType[rawType] || [];
+  // A preset can select an interface that is not listed under the current raw
+  // type (e.g. m2o before a related collection is chosen, or a STRING-PK
+  // relation). Always render the selected interface so the tab stays usable.
+  const selectedOption = selectedInterface
+    ? interfacesForType.find((i) => i.value === selectedInterface) ??
+      Object.values(interfacesByType).flat().find((i) => i.value === selectedInterface)
+    : undefined;
+  const interfaces = selectedOption ? [selectedOption] : interfacesForType;
+
   if (interfaces.length === 0) {
     return (
       <div className="flex items-center justify-center rounded-lg border-2 border-dashed border-[#E5E7EB] p-12 text-center mx-6 my-6">
@@ -51,25 +62,31 @@ export default function InterfaceTab({
         {interfaces.map((iface) => {
           const isSelected = selectedInterface === iface.value;
           const Icon = iface.icon;
-          if (selectedInterface && !isSelected) return null;
 
           return (
             <div key={iface.value}>
               <button
                 type="button"
-                onClick={() => onInterfaceChange(isSelected ? null : iface.value)}
+                onClick={() => {
+                  if (locked) return;
+                  onInterfaceChange(isSelected ? null : iface.value);
+                }}
                 className={`flex w-full items-center gap-4 rounded-md border-2 p-4 text-left transition-colors ${
                   isSelected ? "border-primary bg-[#FEF2F2]" : "border-[#E5E7EB] bg-white hover:border-primary"
-                }`}
+                } ${locked ? "cursor-default" : ""}`}
               >
                 <div className="flex h-10 w-10 items-center justify-center rounded-md bg-[#F9FAFB]">
                   <Icon className="h-5 w-5 text-[#6B7280]" />
                 </div>
                 <div className="flex-1">
                   <div className="text-sm font-semibold text-[#111827]">{iface.title}</div>
-                  <div className="text-xs text-[#6B7280]">{iface.subtitle}</div>
+                  <div className="text-xs text-[#6B7280]">
+                    {locked && isSelected
+                      ? "Chosen by the field preset"
+                      : iface.subtitle}
+                  </div>
                 </div>
-                {isSelected && (
+                {isSelected && !locked && (
                   <span
                     onClick={(e) => { e.stopPropagation(); onInterfaceChange(null); }}
                     className="flex h-6 w-6 items-center justify-center rounded-full text-[#6B7280] transition-colors hover:bg-red-50 hover:text-red-500"

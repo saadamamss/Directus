@@ -2,7 +2,7 @@
 
 import { Suspense } from "react";
 import { Loader2 } from "lucide-react";
-import FilesPageContent from "./FilesPageContent";
+import FilesPageContent from "@/features/files/components/FilesPageContent";
 
 export default function FilesPage() {
   return (

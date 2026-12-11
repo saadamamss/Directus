@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import DataModelList from "@/components/collections/DataModelList";
+import DataModelList from "@/features/collections/components/DataModelList";
 
 export default function DataModelPage() {
   return (

@@ -1,40 +1,42 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useParams } from "next/navigation";
 import PageHeader from "@/components/layout/PageHeader";
-import {
-  Box,
-  Plus,
-  Search,
-  Eye,
-  EyeOff,
-  Trash2,
-  Loader2,
-  ChevronLeft,
-  ChevronRight,
-} from "lucide-react";
+import { Box, Plus, Search, Trash2, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { setLastCollectionCookie } from "@/lib/lastCollection";
 import { useAppStore } from "@/stores/appStore";
 import { useFields } from "@/lib/query/hooks/fields";
 import { useItems, useDeleteItems } from "@/lib/query/hooks/items";
+import {
+  EMPTY_FILTER_GROUP,
+  decodeFiltersParam,
+  encodeFiltersParam,
+  isConditionComplete,
+  serializeFilters,
+  type FilterGroup,
+} from "@/features/items/components/filters/filter-model";
 import type { Item } from "@/lib/api/items";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import FilterBar from "@/features/items/components/filters/FilterBar";
+import ItemsTable from "@/features/items/components/ItemsTable/ItemsTable";
+import TablePagination from "@/features/items/components/ItemsTable/TablePagination";
+import { useItemsTable } from "@/features/items/components/ItemsTable/useItemsTable";
 
 export default function CollectionContentPage() {
   const params = useParams();
-  const router = useRouter();
   const collectionName = params.collection as string;
 
   const { setLastAccessedCollection } = useAppStore();
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
-  const [columnMenuOpen, setColumnMenuOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [filterGroup, setFilterGroup] = useState<FilterGroup>(EMPTY_FILTER_GROUP);
+  const hydratedFilters = useRef(false);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -51,47 +53,40 @@ export default function CollectionContentPage() {
     }
   }, [collectionName, setLastAccessedCollection]);
 
-  const { collections } = useAppStore();
+  // Restore filters from `?filters=` (refresh, direct link, back/forward).
+  useEffect(() => {
+    const readFromUrl = () => {
+      const raw = new URLSearchParams(window.location.search).get("filters");
+      setFilterGroup(decodeFiltersParam(raw) ?? EMPTY_FILTER_GROUP);
+    };
+    readFromUrl();
+    hydratedFilters.current = true;
+    window.addEventListener("popstate", readFromUrl);
+    return () => window.removeEventListener("popstate", readFromUrl);
+  }, []);
+
+  const { collections, fields: allFields, relations } = useAppStore();
   const collection = collections?.find((c) => c.meta.name === collectionName);
   const collectionId = collection?.meta.id;
+  const tableName = collection?.meta.tableName ?? collectionName;
 
   const { data: fields } = useFields(collectionId);
+  const { sortedFields, showColumns, visibleFields, toggleColumn } =
+    useItemsTable(fields);
+
+  const filterString = useMemo(() => serializeFilters(filterGroup), [filterGroup]);
+  const activeFilterCount = filterGroup.conditions.filter(isConditionComplete).length;
 
   const { data: itemsData, isLoading, isFetching } = useItems(collectionName, {
     page,
     limit: 15,
     search: debouncedSearch || undefined,
+    filter: filterString,
   });
 
   const items: Item[] = itemsData?.items ?? [];
   const total = itemsData?.total ?? 0;
   const totalPages = itemsData?.totalPages ?? 1;
-
-  const sortedFields = fields
-    ? [...fields]
-        .filter((f) => !f.meta.isSystem)
-        .sort((a, b) => a.meta.sortOrder - b.meta.sortOrder)
-    : [];
-
-  const [showColumns, setShowColumns] = useState<Record<string, boolean>>({});
-
-  useEffect(() => {
-    if (!fields) return;
-    const sorted = [...fields].sort((a, b) => a.meta.sortOrder - b.meta.sortOrder);
-    setShowColumns((prev) => {
-      const next = { ...prev };
-      let changed = false;
-      for (const f of sorted) {
-        if (!(f.field in next)) {
-          next[f.field] = !f.meta.hidden;
-          changed = true;
-        }
-      }
-      return changed ? next : prev;
-    });
-  }, [fields]);
-
-  const visibleFields = sortedFields.filter((f) => showColumns[f.field]);
 
   const deleteItemsMutation = useDeleteItems(collectionName);
 
@@ -131,6 +126,32 @@ export default function CollectionContentPage() {
   const loading = isLoading && items.length === 0;
 
   const noFields = fields && fields.length === 0;
+
+  /** Applied filters + URL stay in sync through this single entry point. */
+  const commitFilters = (group: FilterGroup) => {
+    setFilterGroup(group);
+    setPage(1);
+
+    if (!hydratedFilters.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const encoded = encodeFiltersParam(group);
+    if (encoded) params.set("filters", encoded);
+    else params.delete("filters");
+    const query = params.toString();
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${query ? `?${query}` : ""}`
+    );
+  };
+
+  const clearSearchAndFilters = () => {
+    setSearch("");
+    setDebouncedSearch("");
+    commitFilters(EMPTY_FILTER_GROUP);
+  };
+
+  const hasActiveQuery = activeFilterCount > 0 || debouncedSearch.trim().length > 0;
 
   return (
     <>
@@ -183,6 +204,19 @@ export default function CollectionContentPage() {
       </PageHeader>
 
       <div className="flex flex-1 flex-col bg-white px-4">
+        {!noFields && fields && (
+          <FilterBar
+            fields={fields}
+            allFields={allFields}
+            relations={relations}
+            collectionName={collectionName}
+            tableName={tableName}
+            applied={filterGroup}
+            onApply={commitFilters}
+            onClear={() => commitFilters(EMPTY_FILTER_GROUP)}
+          />
+        )}
+
         {loading ? (
           <div className="flex flex-1 items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -200,6 +234,32 @@ export default function CollectionContentPage() {
                 This collection has no fields. Add fields in the settings to
                 start adding items.
               </p>
+            </div>
+          </div>
+        ) : items.length === 0 && fields && hasActiveQuery ? (
+          <div className="flex flex-1 items-center justify-center">
+            <div className="flex flex-col items-center text-center">
+              <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#F9FAFB]">
+                <Search className="h-8 w-8 text-[#9CA3AF]" />
+              </div>
+              <h2 className="mb-2 text-xl font-semibold text-[#111827]">
+                No items match these filters
+              </h2>
+              <p className="mb-6 max-w-sm text-sm text-[#6B7280]">
+                {activeFilterCount > 0
+                  ? `${activeFilterCount} filter${activeFilterCount === 1 ? "" : "s"} active`
+                  : "No items match your search"}
+                {debouncedSearch.trim() && activeFilterCount > 0
+                  ? ` and search “${debouncedSearch.trim()}”`
+                  : ""}
+                . Try loosening a condition.
+              </p>
+              <button
+                onClick={clearSearchAndFilters}
+                className="flex h-[40px] items-center gap-2 rounded-md border border-[#E5E7EB] bg-white px-6 text-sm font-medium text-[#111827] transition-colors hover:bg-[#F9FAFB]"
+              >
+                Clear filters
+              </button>
             </div>
           </div>
         ) : items.length === 0 && fields ? (
@@ -224,147 +284,24 @@ export default function CollectionContentPage() {
           </div>
         ) : (
           <div className="flex flex-col">
-            <table className="w-full">
-              <thead className="sticky top-0 bg-white group">
-                <tr className="border-b-[3px] border-[#f0f4f9]">
-                  <th className="h-[45px] w-10 px-3">
-                    <input
-                      type="checkbox"
-                      className={`h-4 w-4 rounded border-2 border-[#a2b5cd] transition-opacity ${
-                        selectedIds.size === items.length && items.length > 0
-                          ? "opacity-100"
-                          : "opacity-0 group-hover:opacity-100"
-                      }`}
-                      checked={
-                        selectedIds.size === items.length && items.length > 0
-                      }
-                      onChange={toggleSelectAll}
-                    />
-                  </th>
-                  {visibleFields.map((f, i) => (
-                    <th
-                      key={f.field}
-                      className="relative h-[45px] px-3 text-left text-xs font-semibold uppercase tracking-wider text-[#111827]"
-                    >
-                      {f.meta.label || f.field}
-                      {i < visibleFields.length - 1 && (
-                        <span className="absolute right-0 top-1/2 h-[20px] w-[3px] -translate-y-1/2 bg-[#f0f4f9]" />
-                      )}
-                    </th>
-                  ))}
-                  <th className="h-[45px] w-10 px-3">
-                    <div className="relative">
-                      <button
-                        onClick={() => setColumnMenuOpen(!columnMenuOpen)}
-                        className="flex h-6 w-6 items-center justify-center rounded text-[#6B7280] transition-colors hover:bg-[#F9FAFB] hover:text-[#111827]"
-                        aria-label="Toggle columns"
-                      >
-                        <Eye className="h-3.5 w-3.5" />
-                      </button>
-                      {columnMenuOpen && (
-                        <div className="absolute right-0 top-full z-10 mt-1 w-48 rounded-md border border-[#E5E7EB] bg-white py-1 shadow-lg">
-                          <div className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-[#9CA3AF]">
-                            Show Columns
-                          </div>
-                          {sortedFields.map((f) => (
-                            <button
-                              key={f.field}
-                              onClick={() =>
-                                setShowColumns((prev) => ({
-                                  ...prev,
-                                  [f.field]: !prev[f.field],
-                                }))
-                              }
-                              className="flex w-full items-center gap-2 px-3 py-1.5 text-sm text-[#6B7280] transition-colors hover:bg-[#F9FAFB] hover:text-[#111827]"
-                            >
-                              {showColumns[f.field] ? (
-                                <Eye className="h-3.5 w-3.5" />
-                              ) : (
-                                <EyeOff className="h-3.5 w-3.5" />
-                              )}
-                              <span>{f.meta.label || f.field}</span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((item) => (
-                  <tr
-                    key={item.id}
-                    onClick={() =>
-                      router.push(
-                        `/admin/content/${collectionName}/${item.id}`,
-                      )
-                    }
-                    className={`group cursor-pointer border-b-[3px] border-[#f0f4f9] hover:bg-[#F9FAFB] ${
-                      selectedIds.has(item.id)
-                        ? "bg-[#F9FAFB]"
-                        : ""
-                    }`}
-                  >
-                    <td
-                      className="h-[45px] px-3"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <input
-                        type="checkbox"
-                        className={`h-4 w-4 rounded border-2 border-[#a2b5cd] transition-opacity ${
-                          selectedIds.has(item.id)
-                            ? "opacity-100"
-                            : "opacity-0 group-hover:opacity-100"
-                        }`}
-                        checked={selectedIds.has(item.id)}
-                        onChange={() => toggleSelect(item.id)}
-                      />
-                    </td>
-                    {visibleFields.map((f) => (
-                      <td
-                        key={f.field}
-                        className="h-[45px] max-w-[200px] px-3"
-                      >
-                        <div className="overflow-hidden text-ellipsis whitespace-nowrap text-sm text-[#4f5464]">
-                          {String(item[f.field] ?? "")}
-                        </div>
-                      </td>
-                    ))}
-                    <td className="h-[45px] px-3" />
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <ItemsTable
+              items={items}
+              collectionName={collectionName}
+              visibleFields={visibleFields}
+              sortedFields={sortedFields}
+              showColumns={showColumns}
+              selectedIds={selectedIds}
+              onToggle={toggleSelect}
+              onToggleAll={toggleSelectAll}
+              onToggleColumn={toggleColumn}
+            />
 
-            {totalPages > 1 && (
-              <div className="flex items-center justify-between border-t border-[#f0f4f9] px-3 py-3">
-                <span className="text-sm text-[#6B7280]">
-                  {total} item{total !== 1 ? "s" : ""}
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    disabled={page <= 1}
-                    className="flex h-8 w-8 items-center justify-center rounded text-[#6B7280] transition-colors hover:bg-[#F9FAFB] disabled:opacity-30"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </button>
-                  <span className="text-sm text-[#6B7280]">
-                    Page {page} of {totalPages}
-                  </span>
-                  <button
-                    onClick={() =>
-                      setPage((p) => Math.min(totalPages, p + 1))
-                    }
-                    disabled={page >= totalPages}
-                    className="flex h-8 w-8 items-center justify-center rounded text-[#6B7280] transition-colors hover:bg-[#F9FAFB] disabled:opacity-30"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-            )}
+            <TablePagination
+              total={total}
+              totalPages={totalPages}
+              page={page}
+              onPageChange={setPage}
+            />
 
             {isFetching && !isLoading && (
               <div className="flex items-center justify-center py-2">

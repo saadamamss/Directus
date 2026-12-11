@@ -3,7 +3,7 @@
 import { ArrowLeft, Check, Loader2, Trash2, Upload, FolderOpen, X, FileIcon } from "lucide-react";
 import { formatFileSize } from "@/shared/utils/format";
 import PageHeader from "@/components/layout/PageHeader";
-import FileLibraryDrawer from "@/components/files/FileLibraryDrawer";
+import FileLibraryDrawer from "@/features/files/components/FileLibraryDrawer";
 import ItemFormField from "./ItemFormField";
 import FilesField from "./fields/FilesField";
 import { useItemForm } from "./useItemForm";
@@ -16,6 +16,7 @@ export default function ItemForm() {
     loading,
     title,
     values,
+    errors,
     fileInfos,
     filesFieldData,
     fileInputRef,
@@ -26,6 +27,8 @@ export default function ItemForm() {
     handleLibrarySelect,
     handleSave,
     handleDelete,
+    handleBack,
+    clearFieldError,
     setValues,
     setLibraryPickerField,
     setFileInfos,
@@ -35,6 +38,7 @@ export default function ItemForm() {
 
   const handleFieldChange = (fieldName: string, val: unknown) => {
     setValues((prev) => ({ ...prev, [fieldName]: val }));
+    clearFieldError(fieldName);
   };
 
   const handleFilesRemove = (fieldName: string, fileId: string) => {
@@ -42,6 +46,7 @@ export default function ItemForm() {
       ...prev,
       [fieldName]: (prev[fieldName] || []).filter((f) => f.id !== fileId),
     }));
+    clearFieldError(fieldName);
   };
 
   if (loading) {
@@ -58,7 +63,7 @@ export default function ItemForm() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
             <button
-              onClick={() => window.history.back()}
+              onClick={handleBack}
               className="flex h-8 w-8 items-center justify-center rounded-full bg-[#E4EAF1] text-[#6B7280] transition-colors hover:bg-[#D1D5DB]"
             >
               <ArrowLeft className="h-4 w-4" />
@@ -112,7 +117,11 @@ export default function ItemForm() {
 
                 if (field.meta.interface === "files") {
                   return (
-                    <div key={field.field} className="col-span-2 space-y-2">
+                    <div
+                      key={field.field}
+                      data-field={field.field}
+                      className="col-span-2 space-y-2"
+                    >
                       <FilesField
                         field={field}
                         files={filesFieldData[field.field] || []}
@@ -120,15 +129,19 @@ export default function ItemForm() {
                         onLibraryClick={() => setLibraryPickerField(field.field)}
                         onRemove={(fileId) => handleFilesRemove(field.field, fileId)}
                       />
+                      {errors[field.field] && (
+                        <p className="text-xs text-red-500">{errors[field.field]}</p>
+                      )}
                     </div>
                   );
                 }
 
                 return (
-                  <div key={field.field} className={colSpan}>
+                  <div key={field.field} data-field={field.field} className={colSpan}>
                     <ItemFormField
                       field={field}
                       value={val}
+                      error={errors[field.field]}
                       onChange={(v) => handleFieldChange(field.field, v)}
                       collectionName={collectionName}
                       fileInfos={fileInfos}

@@ -1,13 +1,8 @@
 import apiClient from "./client";
+import type { FolderMeta } from "@/types/api";
 
-export interface FolderMeta {
-  id: string;
-  name: string;
-  parentId: string | null;
-  sortOrder: number;
-  createdAt: string;
-  children: FolderMeta[];
-}
+// Re-exported so `import type { X } from "@/lib/api/folders"` keeps working.
+export type { FolderMeta };
 
 export async function fetchFolders(parentId?: string | null): Promise<FolderMeta[]> {
   const params: Record<string, string> = {};

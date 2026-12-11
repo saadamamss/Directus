@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { setLastSettingsCookie } from "@/lib/lastCollection";
 import PageHeader from "@/components/layout/PageHeader";
-import CreateCollectionForm from "@/components/collections/CreateCollectionForm";
+import CreateCollectionForm from "@/features/collections/components/CreateCollectionForm";
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
 import {
   Database,

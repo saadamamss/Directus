@@ -1,7 +1,7 @@
 "use client";
 
-import FieldTypeCard from "@/components/fields/FieldTypeCard";
-import FieldForm from "@/components/fields/FieldForm";
+import FieldTypeCard from "./simple/FieldTypeCard";
+import FieldForm from "./simple/FieldForm";
 import { textAndNumberFields, selectionFields, simpleTypeToValue, simpleTypeToInterface } from "./constants";
 
 export default function SimpleMode({

@@ -1,9 +1,8 @@
 import apiClient from "./client";
+import type { LoginPayload } from "@/types/api";
 
-export interface LoginPayload {
-  email: string;
-  password: string;
-}
+// Re-exported so `import type { X } from "@/lib/api/auth"` keeps working.
+export type { LoginPayload };
 
 export async function loginUser(payload: LoginPayload) {
   const { data } = await apiClient.post("/auth/login", payload);
