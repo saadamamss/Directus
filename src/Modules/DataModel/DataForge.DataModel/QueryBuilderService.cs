@@ -280,6 +280,93 @@ public class QueryBuilderService : IDynamicTableStore
             new { Id = CoerceId(id) });
     }
 
+    // ── Replace junctions ──────────────────────────────────────
+    public async Task ReplaceJunctionsAsync(
+        string junctionTable, string ownerColumn, object ownerId,
+        string relatedColumn, IReadOnlyCollection<object> relatedIds)
+    {
+        var safeTable = _sanitizer.Sanitize(junctionTable, "table name");
+        var safeOwner = _sanitizer.Sanitize(ownerColumn, "column name");
+        var safeRelated = _sanitizer.Sanitize(relatedColumn, "column name");
+        var owner = CoerceColumnValue(safeOwner, ownerId);
+
+        using var connection = new NpgsqlConnection(_connectionString);
+
+        await connection.ExecuteAsync(
+            $"DELETE FROM \"{safeTable}\" WHERE \"{safeOwner}\" = @OwnerId",
+            new { OwnerId = owner });
+
+        foreach (var relatedId in relatedIds)
+        {
+            await connection.ExecuteAsync(
+                $"INSERT INTO \"{safeTable}\" (\"{safeOwner}\", \"{safeRelated}\") VALUES (@OwnerId, @RelatedId)",
+                new { OwnerId = owner, RelatedId = CoerceColumnValue(safeRelated, relatedId) });
+        }
+    }
+
+    // ── Clear column except ────────────────────────────────────
+    public async Task ClearColumnExceptAsync(
+        string tableName, string column, object ownerId,
+        IReadOnlyCollection<object> keepIds)
+    {
+        var safeTable = _sanitizer.Sanitize(tableName, "table name");
+        var safeColumn = _sanitizer.Sanitize(column, "column name");
+        var owner = CoerceColumnValue(safeColumn, ownerId);
+
+        using var connection = new NpgsqlConnection(_connectionString);
+
+        if (keepIds.Count == 0)
+        {
+            await connection.ExecuteAsync(
+                $"UPDATE \"{safeTable}\" SET \"{safeColumn}\" = NULL WHERE \"{safeColumn}\" = @OwnerId",
+                new { OwnerId = owner });
+            return;
+        }
+
+        var parameters = new DynamicParameters();
+        parameters.Add("OwnerId", owner);
+        var placeholders = new List<string>();
+        var i = 0;
+        foreach (var keepId in keepIds)
+        {
+            var name = "k" + i++;
+            parameters.Add(name, CoerceColumnValue("id", keepId));
+            placeholders.Add("@" + name);
+        }
+
+        await connection.ExecuteAsync(
+            $"UPDATE \"{safeTable}\" SET \"{safeColumn}\" = NULL WHERE \"{safeColumn}\" = @OwnerId AND \"id\" NOT IN ({string.Join(", ", placeholders)})",
+            parameters);
+    }
+
+    // ── Set column for rows ────────────────────────────────────
+    public async Task SetColumnForRowsAsync(
+        string tableName, string column, object value,
+        IReadOnlyCollection<object> ids)
+    {
+        if (ids.Count == 0) return;
+
+        var safeTable = _sanitizer.Sanitize(tableName, "table name");
+        var safeColumn = _sanitizer.Sanitize(column, "column name");
+
+        var parameters = new DynamicParameters();
+        parameters.Add("Value", CoerceColumnValue(safeColumn, value));
+        var placeholders = new List<string>();
+        var i = 0;
+        foreach (var id in ids)
+        {
+            var name = "i" + i++;
+            parameters.Add(name, CoerceColumnValue("id", id));
+            placeholders.Add("@" + name);
+        }
+
+        using var connection = new NpgsqlConnection(_connectionString);
+
+        await connection.ExecuteAsync(
+            $"UPDATE \"{safeTable}\" SET \"{safeColumn}\" = @Value WHERE \"id\" IN ({string.Join(", ", placeholders)})",
+            parameters);
+    }
+
     private static object? ConvertJsonElement(object? value)
     {
         if (value is JsonElement je)

@@ -1,14 +1,11 @@
 using System.Globalization;
 using System.Text.Json;
-using Dapper;
 using DataForge.DataModel;
 using DataForge.DataModel.Contracts;
 using DataForge.Items.DTOs;
 using DataForge.SharedKernel;
 using DataForge.Storage.Contracts;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Configuration;
-using Npgsql;
 
 namespace DataForge.Items;
 
@@ -16,22 +13,16 @@ public class ItemsService
 {
   private readonly IDynamicTableStore _qb;
   private readonly IDataModelReader _reader;
-  private readonly IdentifierSanitizerService _sanitizer;
   private readonly IFileUrlBuilder _fileUrls;
-  private readonly string _connectionString;
 
   public ItemsService(
       IDynamicTableStore qb,
       IDataModelReader reader,
-      IdentifierSanitizerService sanitizer,
-      IFileUrlBuilder fileUrls,
-      IConfiguration config)
+      IFileUrlBuilder fileUrls)
   {
     _qb = qb;
     _reader = reader;
-    _sanitizer = sanitizer;
     _fileUrls = fileUrls;
-    _connectionString = config.GetConnectionString("DefaultConnection")!;
   }
 
   public async Task<PaginatedResult<Dictionary<string, object?>>> FindManyAsync(
@@ -947,8 +938,6 @@ public class ItemsService
       string tableName, Dictionary<string, object?> body, string itemId,
       Dictionary<string, M2mJunctionInfo> m2mMap)
   {
-    using var connection = new NpgsqlConnection(_connectionString);
-
     foreach (var kvp in body)
     {
       if (!m2mMap.TryGetValue(kvp.Key, out var mj)) continue;
@@ -965,20 +954,9 @@ public class ItemsService
         _ => []
       };
 
-      var safeJunction = _sanitizer.Sanitize(mj.JunctionCollection, "table name");
-      var safeField = _sanitizer.Sanitize(mj.JunctionField, "column name");
-      var safeRelField = _sanitizer.Sanitize(mj.RelatedJunctionField, "column name");
-
-      await connection.ExecuteAsync(
-        $"DELETE FROM \"{safeJunction}\" WHERE \"{safeField}\" = @ItemId",
-        new { ItemId = CoerceId(itemId) });
-
-      foreach (var relatedId in relatedIds)
-      {
-        await connection.ExecuteAsync(
-          $"INSERT INTO \"{safeJunction}\" (\"{safeField}\", \"{safeRelField}\") VALUES (@ItemId, @RelId)",
-          new { ItemId = CoerceId(itemId), RelId = CoerceId(relatedId) });
-      }
+      await _qb.ReplaceJunctionsAsync(
+          mj.JunctionCollection, mj.JunctionField, CoerceId(itemId),
+          mj.RelatedJunctionField, relatedIds.Select(id => (object)CoerceId(id)).ToList());
     }
   }
 
@@ -986,8 +964,6 @@ public class ItemsService
       string tableName, Dictionary<string, object?> body, string itemId,
       Dictionary<string, O2mRelationInfo> o2mMap)
   {
-    using var connection = new NpgsqlConnection(_connectionString);
-
     foreach (var kvp in body)
     {
       if (!o2mMap.TryGetValue(kvp.Key, out var oi)) continue;
@@ -1004,36 +980,14 @@ public class ItemsService
         _ => []
       };
 
-      var safeTable = _sanitizer.Sanitize(oi.ManyTable, "table name");
-      var safeFk = _sanitizer.Sanitize(oi.FkColumn, "column name");
       var itemIdObj = CoerceId(itemId);
+      var ids = relatedIds.Select(id => (object)CoerceId(id)).ToList();
 
       // Clear previously linked items that are no longer in the list
-      if (relatedIds.Count > 0)
-      {
-        var placeholders = string.Join(", ", relatedIds.Select((_, i) => $"@p{i}"));
-        var clearParams = new Dictionary<string, object> { ["@ItemId"] = itemIdObj };
-        for (var i = 0; i < relatedIds.Count; i++)
-          clearParams[$"@p{i}"] = CoerceId(relatedIds[i]);
-
-        await connection.ExecuteAsync(
-          $"UPDATE \"{safeTable}\" SET \"{safeFk}\" = NULL WHERE \"{safeFk}\" = @ItemId AND \"id\" NOT IN ({placeholders})",
-          clearParams);
-      }
-      else
-      {
-        await connection.ExecuteAsync(
-          $"UPDATE \"{safeTable}\" SET \"{safeFk}\" = NULL WHERE \"{safeFk}\" = @ItemId",
-          new { ItemId = itemIdObj });
-      }
+      await _qb.ClearColumnExceptAsync(oi.ManyTable, oi.FkColumn, itemIdObj, ids);
 
       // Set FK on each related item
-      foreach (var relatedId in relatedIds)
-      {
-        await connection.ExecuteAsync(
-          $"UPDATE \"{safeTable}\" SET \"{safeFk}\" = @ItemId WHERE \"id\" = @RelId",
-          new { ItemId = itemIdObj, RelId = CoerceId(relatedId) });
-      }
+      await _qb.SetColumnForRowsAsync(oi.ManyTable, oi.FkColumn, itemIdObj, ids);
     }
   }
 

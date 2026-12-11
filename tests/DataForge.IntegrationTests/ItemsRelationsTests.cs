@@ -243,6 +243,74 @@ public sealed class ItemsRelationsTests
         Assert.Equal(betaOne, betaChildren[0].GetProperty("id").GetInt32());
     }
 
+    /// <summary>
+    /// Detaching o2m children is scoped to the owner being saved: clearing the
+    /// dropped children of parent A must not touch parent B's children.
+    /// </summary>
+    [Fact]
+    public async Task O2m_detach_only_clears_children_of_the_saved_parent()
+    {
+        var parent = ApiTestExtensions.Unique("ito2s_p");
+        var child = ApiTestExtensions.Unique("ito2s_c");
+
+        var parentId = await _api.CreateCollectionIdAsync(parent);
+        var childId = await _api.CreateCollectionIdAsync(child);
+
+        await _api.CreateFieldAsync(parentId, new { field = "title", type = "STRING" }, "title");
+        await _api.CreateFieldAsync(childId, new { field = "label", type = "STRING" }, "label");
+        await _api.CreateFieldAsync(parentId, new
+        {
+            field = "children",
+            type = "ALIAS",
+            meta = new { @interface = "list-o2m" },
+            relation = new { type = "o2m", relatedCollection = child, foreignKey = "parent_ref" }
+        }, "children");
+
+        var alphaKeep = await _api.CreateItemIdAsync(child, new { label = "Alpha Keep" });
+        var alphaDrop = await _api.CreateItemIdAsync(child, new { label = "Alpha Drop" });
+        var betaOne = await _api.CreateItemIdAsync(child, new { label = "Beta One" });
+        var betaTwo = await _api.CreateItemIdAsync(child, new { label = "Beta Two" });
+
+        var alpha = await _api.CreateItemIdAsync(parent, new
+        {
+            title = "Alpha",
+            children = new[] { alphaKeep, alphaDrop }
+        });
+        var beta = await _api.CreateItemIdAsync(parent, new
+        {
+            title = "Beta",
+            children = new[] { betaOne, betaTwo }
+        });
+
+        // Detach alphaDrop by saving parent A with only alphaKeep.
+        var patch = await _api.Client.PatchAsJsonAsync(
+            $"/api/v1/items/{parent}/{alpha}", new { children = new[] { alphaKeep } });
+        Assert.Equal(HttpStatusCode.OK, patch.StatusCode);
+
+        Assert.Equal(1, await TestDatabase.CountAsync(
+            $"""SELECT count(*) FROM "{child}" WHERE "id" = $1 AND "parent_ref" = $2""",
+            alphaKeep, alpha));
+        Assert.Equal(1, await TestDatabase.CountAsync(
+            $"""SELECT count(*) FROM "{child}" WHERE "id" = $1 AND "parent_ref" IS NULL""",
+            alphaDrop));
+
+        // Parent B's children are untouched by parent A's save.
+        Assert.Equal(1, await TestDatabase.CountAsync(
+            $"""SELECT count(*) FROM "{child}" WHERE "id" = $1 AND "parent_ref" = $2""",
+            betaOne, beta));
+        Assert.Equal(1, await TestDatabase.CountAsync(
+            $"""SELECT count(*) FROM "{child}" WHERE "id" = $1 AND "parent_ref" = $2""",
+            betaTwo, beta));
+
+        var betaRead = await _api.Client.GetAsync($"/api/v1/items/{parent}/{beta}?fields=*.*");
+        Assert.Equal(HttpStatusCode.OK, betaRead.StatusCode);
+        var betaChildren = (await betaRead.DataAsync()).GetProperty("children");
+        Assert.Equal(2, betaChildren.GetArrayLength());
+        Assert.Equal(
+            new HashSet<int> { betaOne, betaTwo },
+            betaChildren.EnumerateArray().Select(c => c.GetProperty("id").GetInt32()).ToHashSet());
+    }
+
     // ── m2m ────────────────────────────────────────────────────────────────
 
     [Fact]
