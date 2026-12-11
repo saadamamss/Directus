@@ -525,6 +525,111 @@ public sealed class ItemsRelationsTests
         Assert.Equal(new HashSet<string?> { "Red", "Blue" }, expandedNames);
     }
 
+    // ── atomicity (ISS-022) ────────────────────────────────────────────────
+
+    /// <summary>
+    /// A failing insert in the middle of an m2m replace must roll the whole
+    /// operation back: the delete is undone and the previous junction rows survive.
+    /// The bogus related id has no row, so the junction FK rejects it.
+    /// </summary>
+    [Fact]
+    public async Task M2m_replace_rolls_back_when_a_related_id_does_not_exist()
+    {
+        var parent = ApiTestExtensions.Unique("itm2rb_p");
+        var related = ApiTestExtensions.Unique("itm2rb_r");
+        var junction = $"{parent}_{related}";
+
+        var parentId = await _api.CreateCollectionIdAsync(parent);
+        var relatedId = await _api.CreateCollectionIdAsync(related);
+
+        await _api.CreateFieldAsync(parentId, new { field = "title", type = "STRING" }, "title");
+        await _api.CreateFieldAsync(relatedId, new { field = "name", type = "STRING" }, "name");
+        await _api.CreateFieldAsync(parentId, new
+        {
+            field = "tags",
+            type = "ALIAS",
+            meta = new { @interface = "list-m2m" },
+            relation = new { type = "m2m", relatedCollection = related }
+        }, "tags");
+
+        var first = await _api.CreateItemIdAsync(related, new { name = "First" });
+        var second = await _api.CreateItemIdAsync(related, new { name = "Second" });
+        var parentItem = await _api.CreateItemIdAsync(parent, new
+        {
+            title = "Parent One",
+            tags = new[] { first, second }
+        });
+
+        Assert.Equal(2, await TestDatabase.CountAsync($"SELECT count(*) FROM \"{junction}\""));
+
+        // No such related row → the second INSERT violates the junction FK.
+        const int bogus = 2_000_000_000;
+        Assert.Equal(0, await TestDatabase.CountAsync(
+            $"SELECT count(*) FROM \"{related}\" WHERE \"id\" = $1", bogus));
+
+        var patch = await _api.Client.PatchAsJsonAsync(
+            $"/api/v1/items/{parent}/{parentItem}", new { tags = new[] { first, bogus } });
+        Assert.False(patch.IsSuccessStatusCode);
+
+        // Rolled back: exactly the original two rows, nothing half-written.
+        Assert.Equal(2, await TestDatabase.CountAsync($"SELECT count(*) FROM \"{junction}\""));
+        Assert.Equal(1, await TestDatabase.CountAsync(
+            $"SELECT count(*) FROM \"{junction}\" WHERE \"{related}_id\" = $1", first));
+        Assert.Equal(1, await TestDatabase.CountAsync(
+            $"SELECT count(*) FROM \"{junction}\" WHERE \"{related}_id\" = $1", second));
+    }
+
+    /// <summary>
+    /// A failing attach in the o2m replace must roll back the detach too. The
+    /// test-only CHECK lets NULL through but forbids the owner id, so the clear
+    /// step succeeds and the set step fails — without a transaction the dropped
+    /// child would stay detached.
+    /// </summary>
+    [Fact]
+    public async Task O2m_replace_rolls_back_when_the_attach_step_fails()
+    {
+        var parent = ApiTestExtensions.Unique("ito2rb_p");
+        var child = ApiTestExtensions.Unique("ito2rb_c");
+
+        var parentId = await _api.CreateCollectionIdAsync(parent);
+        var childId = await _api.CreateCollectionIdAsync(child);
+
+        await _api.CreateFieldAsync(parentId, new { field = "title", type = "STRING" }, "title");
+        await _api.CreateFieldAsync(childId, new { field = "label", type = "STRING" }, "label");
+        await _api.CreateFieldAsync(parentId, new
+        {
+            field = "children",
+            type = "ALIAS",
+            meta = new { @interface = "list-o2m" },
+            relation = new { type = "o2m", relatedCollection = child, foreignKey = "parent_ref" }
+        }, "children");
+
+        var firstChild = await _api.CreateItemIdAsync(child, new { label = "Child One" });
+        var secondChild = await _api.CreateItemIdAsync(child, new { label = "Child Two" });
+        var parentItem = await _api.CreateItemIdAsync(parent, new
+        {
+            title = "Parent One",
+            children = new[] { firstChild, secondChild }
+        });
+
+        // Test-only constraint: the FK may be NULL, but must never point at this parent.
+        // NOT VALID skips the initial check of the rows that already point at it.
+        await TestDatabase.ExecuteAsync(
+            $"""ALTER TABLE "{child}" ADD CONSTRAINT "{child}_no_reattach" CHECK ("parent_ref" IS DISTINCT FROM {parentItem}) NOT VALID""");
+
+        var patch = await _api.Client.PatchAsJsonAsync(
+            $"/api/v1/items/{parent}/{parentItem}", new { children = new[] { firstChild } });
+        Assert.False(patch.IsSuccessStatusCode);
+
+        // Rolled back: the clear step's NULLs are undone, both children still point at the parent.
+        Assert.Equal(1, await TestDatabase.CountAsync(
+            $"""SELECT count(*) FROM "{child}" WHERE "id" = $1 AND "parent_ref" = $2""",
+            firstChild, parentItem));
+        Assert.Equal(1, await TestDatabase.CountAsync(
+            $"""SELECT count(*) FROM "{child}" WHERE "id" = $1 AND "parent_ref" = $2""",
+            secondChild, parentItem));
+    }
+
     // ── helpers ────────────────────────────────────────────────────────────
 
     /// <summary>One junction FK column across an array of junction rows.</summary>

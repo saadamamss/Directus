@@ -983,11 +983,8 @@ public class ItemsService
       var itemIdObj = CoerceId(itemId);
       var ids = relatedIds.Select(id => (object)CoerceId(id)).ToList();
 
-      // Clear previously linked items that are no longer in the list
-      await _qb.ClearColumnExceptAsync(oi.ManyTable, oi.FkColumn, itemIdObj, ids);
-
-      // Set FK on each related item
-      await _qb.SetColumnForRowsAsync(oi.ManyTable, oi.FkColumn, itemIdObj, ids);
+      // Detach dropped children and attach the listed ones in one transaction
+      await _qb.ReplaceO2mChildrenAsync(oi.ManyTable, oi.FkColumn, itemIdObj, ids);
     }
   }
 

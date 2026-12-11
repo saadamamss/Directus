@@ -43,29 +43,23 @@ public interface IDynamicTableStore
     /// <summary>
     /// Replaces the junction rows owned by <paramref name="ownerId"/>: deletes every row whose
     /// <paramref name="ownerColumn"/> matches, then inserts one row per related id. Empty
-    /// <paramref name="relatedIds"/> leaves the owner with no junction rows. No transaction —
-    /// a failure between the delete and the inserts leaves a partial junction.
+    /// <paramref name="relatedIds"/> leaves the owner with no junction rows. The delete and the
+    /// inserts run in one transaction — a failure leaves the previous junction rows untouched.
     /// </summary>
     Task ReplaceJunctionsAsync(
         string junctionTable, string ownerColumn, object ownerId,
         string relatedColumn, IReadOnlyCollection<object> relatedIds);
 
     /// <summary>
-    /// Sets <paramref name="column"/> to NULL on every row where it equals
-    /// <paramref name="ownerId"/> except the rows in <paramref name="keepIds"/>. Empty
-    /// <paramref name="keepIds"/> clears every row owned by <paramref name="ownerId"/>.
+    /// Replaces the o2m children of <paramref name="ownerId"/>: sets <paramref name="fkColumn"/> to
+    /// NULL on every row where it equals the owner except the rows in <paramref name="childIds"/>,
+    /// then sets it to the owner on those rows. Empty <paramref name="childIds"/> detaches every
+    /// child of the owner. Both statements run in one transaction — a failure leaves the previous
+    /// attachments untouched.
     /// </summary>
-    Task ClearColumnExceptAsync(
-        string tableName, string column, object ownerId,
-        IReadOnlyCollection<object> keepIds);
-
-    /// <summary>
-    /// Sets <paramref name="column"/> to <paramref name="value"/> on the rows whose id is in
-    /// <paramref name="ids"/>. Empty <paramref name="ids"/> is a no-op.
-    /// </summary>
-    Task SetColumnForRowsAsync(
-        string tableName, string column, object value,
-        IReadOnlyCollection<object> ids);
+    Task ReplaceO2mChildrenAsync(
+        string tableName, string fkColumn, object ownerId,
+        IReadOnlyCollection<object> childIds);
 
     Task<Dictionary<string, object?>> InsertOneAsync(string tableName, Dictionary<string, object?> data);
 

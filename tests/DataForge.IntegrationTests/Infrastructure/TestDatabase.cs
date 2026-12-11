@@ -52,6 +52,15 @@ public static class TestDatabase
     public static async Task<long> CountAsync(string sql, params object?[] args) =>
         await ScalarAsync<long>(sql, args);
 
+    /// <summary>Runs a statement (e.g. test-only DDL) against the test database.</summary>
+    public static async Task ExecuteAsync(string sql, params object?[] args)
+    {
+        await using var conn = new NpgsqlConnection(ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = BuildCommand(conn, sql, args);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
     private static async Task ExecuteAsync(NpgsqlConnection conn, string sql)
     {
         await using var cmd = new NpgsqlCommand(sql, conn);
