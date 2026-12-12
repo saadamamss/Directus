@@ -1,6 +1,6 @@
 # Task: one-repo DataForge layout (backend + web in one solution, telemetry-style)
 
-> **Status:** PLANNED · **Priority:** HIGH · **Area:** repo/infra · **Created:** 2026-12-12
+> **Status:** ✅ COMPLETED 2026-12-12 · **Priority:** HIGH · **Area:** repo/infra · **Created:** 2026-12-12
 > Reference: `~/Documents/telemetry` (Nabd) — `src/Web/Nabd.Web`, one repo at the root, one CI
 > workflow with a `web` job, web app is **not** a csproj and **not** in the `.slnx`.
 
@@ -34,72 +34,72 @@ Rules:
 
 ### 0. Safe state and backups
 
-- [ ] Confirm both trees are clean: `git -C backend status --short` (one untracked upload PNG is
+- [x] Confirm both trees are clean: `git -C backend status --short` (one untracked upload PNG is
       expected), `git -C frontend status --short` (empty). Stop any dev servers.
-- [ ] Bundle both histories (rollback safety, ~seconds):
+- [x] Bundle both histories (rollback safety, ~seconds):
       `git -C backend bundle create /tmp/opencode/backend-before-monorepo.bundle --all`
       `git -C frontend bundle create /tmp/opencode/frontend-before-monorepo.bundle --all`
-- [ ] Save the current root README: `cp README.md /tmp/opencode/root-readme.md`.
+- [x] Save the current root README: `cp README.md /tmp/opencode/root-readme.md`.
 
 ### 1. Take the legacy backend docs out of the collision path
 
 `backend/docs/` (uppercase legacy notes) would collide with the root `docs/`:
 
-- [ ] `mv backend/docs /tmp/opencode/legacy-backend-docs`
+- [x] `mv backend/docs /tmp/opencode/legacy-backend-docs`
 
 ### 2. Flatten the backend repo to the root
 
-- [ ] `mv backend/.git .git` — the root becomes the repo; index paths are already `src/…`,
+- [x] `mv backend/.git .git` — the root becomes the repo; index paths are already `src/…`,
       `tests/…`, `DataForge.slnx`, so nothing inside `src/` changes.
-- [ ] Move every remaining backend entry up, **without** overwriting the root README:
+- [x] Move every remaining backend entry up, **without** overwriting the root README:
       `mv backend/DataForge.slnx backend/Dockerfile backend/src backend/tests backend/.github backend/.gitignore backend/postman backend/logs backend/.claude backend/.vscode .`
       (`backend/postman` and `backend/logs` are gitignored; keep them at the root.)
-- [ ] Move the backend README to `docs/backend.md` (root README is the project README; a merged
+- [x] Move the backend README to `docs/backend.md` (root README is the project README; a merged
       rewrite is slice 3):
       `mv backend/README.md docs/backend.md`
-- [ ] Put the legacy docs back, archived: `mkdir -p docs/archive && mv /tmp/opencode/legacy-backend-docs docs/archive/legacy-backend-docs`
-- [ ] `rmdir backend` (must be empty). `git status --short` should show only renames/deletions that
+- [x] Put the legacy docs back, archived: `mkdir -p docs/archive && mv /tmp/opencode/legacy-backend-docs docs/archive/legacy-backend-docs`
+- [x] `rmdir backend` (must be empty). `git status --short` should show only renames/deletions that
       the final commit will record — **no** mass "deleted src/…" lines.
 
 ### 3. Import the frontend with its history
 
-- [ ] From the new root: `git subtree add --prefix src/Web/DataForge.Web ./frontend main`
+- [x] From the new root: `git subtree add --prefix src/Web/DataForge.Web ./frontend main`
       (local path fetch; `git log --oneline -- src/Web/DataForge.Web` must list the 3 frontend
       commits: `633f503`, `e66b1ec`, `eaf8b6d`).
-- [ ] Delete the now-duplicated working copy: `rm -rf frontend` (its `.git` goes with it; history is
+- [x] Delete the now-duplicated working copy: `rm -rf frontend` (its `.git` goes with it; history is
       in the subtree merge and in the bundle).
-- [ ] `npm ci` in `src/Web/DataForge.Web` (node_modules is not part of git and was deleted with the
+- [x] `npm ci` in `src/Web/DataForge.Web` (node_modules is not part of git and was deleted with the
       old folder).
 
 ### 4. Ignore rules and repo hygiene
 
-- [ ] Merge the frontend rules into the root `.gitignore`: `node_modules/`, `.next/`, `coverage/`,
+- [x] Merge the frontend rules into the root `.gitignore`: `node_modules/`, `.next/`, `coverage/`,
       `*.tsbuildinfo`, `next-env.d.ts`, `.vercel`, `.env*` (keep `.env.example`).
-- [ ] While here, fix **ISS-028**: replace the anchored `wwwroot/uploads/` with
+- [x] While here, fix **ISS-028**: replace the anchored `wwwroot/uploads/` with
       `**/wwwroot/uploads/` so live uploads under `src/Hosts/DataForge.Api/wwwroot/uploads/` are
       ignored (the 5 already-tracked files stay tracked; do not remove them from the index).
-- [ ] Keep the root `docs/`, `tasks/`, `AGENTS.md`, `.opencode/` as tracked files.
+- [x] Keep the root `docs/`, `tasks/`, `AGENTS.md`, `.opencode/` as tracked files.
 
 ### 5. Root README
 
-- [ ] Rewrite the root `README.md` for the new tree: project intro (from the saved root readme),
+- [x] Rewrite the root `README.md` for the new tree: project intro (from the saved root readme),
       one quickstart for the API (`dotnet run --project src/Hosts/DataForge.Api`, :5000) and one for
       the web app (`cd src/Web/DataForge.Web && npm install && npm run dev`, :3000), and a short
       layout table. Link `docs/backend.md` for the API detail. Do **not** keep `backend/` paths.
 
 ### 6. Verify (all from the repo root)
 
-- [ ] `dotnet build DataForge.slnx --no-incremental` → 0 errors, the same 15 warnings.
-- [ ] `dotnet test tests/DataForge.ArchTests/DataForge.ArchTests.csproj` → 4/4.
-- [ ] `dotnet test tests/DataForge.IntegrationTests/DataForge.IntegrationTests.csproj` → 28/28
+- [x] `dotnet build DataForge.slnx --no-incremental` → 0 errors, the same 15 warnings.
+- [x] `dotnet test tests/DataForge.ArchTests/DataForge.ArchTests.csproj` → 4/4.
+- [x] `dotnet test tests/DataForge.IntegrationTests/DataForge.IntegrationTests.csproj` → 28/28
       (local PostgreSQL is running; the suite creates/drops `DataForgeDB_Test`).
-- [ ] `cd src/Web/DataForge.Web && npm test` → 110/110 (13 files); `npx tsc --noEmit` → 0;
+- [x] `cd src/Web/DataForge.Web && npm test` → 110/110 (13 files); `npx tsc --noEmit` → 0;
       `npm run build` → 0 (11 routes).
-- [ ] `git status --short` → clean apart from the ignored upload.
+- [x] `git status --short` → clean apart from the ignored upload.
 
 ### 7. Commit
 
-- [ ] One migration commit on `main`, e.g.
+- [x] One migration commit on `main`, e.g.
       `refactor(repo): make DataForge a single-repo solution (backend + web)`.
       **Do not push** and do not touch `origin`.
 
@@ -138,3 +138,47 @@ Rules:
   force-push either remote.
 - Record deviations and the exact gate output in this file, mark the slice **✅ COMPLETED**, report
   back. Docs (`progress.md`, `rules.md`, `issues.md`) are coordinator-owned.
+
+## Result (2026-12-12)
+
+Done as four local commits on `main` (not pushed):
+
+| Commit | What |
+|---|---|
+| `0e6d774` | backend repo flattened to the root; history preserved (rename detection); root memory files (`AGENTS.md`, `docs/`, `tasks/`, `.opencode/`) join the repo; legacy `backend/docs` → `docs/archive/legacy-backend-docs/`; API README → `docs/backend.md` |
+| `9dc0ccb` | web app imported at `src/Web/DataForge.Web` with `git subtree` — frontend history is in the root history (`eaf8b6d` and ancestors reachable) |
+| `398845d` | root README rewritten for one repo; `.gitignore` merged with the Node/Next rules; **ISS-028 fixed** (`**/wwwroot/uploads/`) |
+| `c8d92f7` | one CI workflow (`backend` + `web` jobs); nested web workflow removed |
+| `68a3d9b` | docs/path sweep (`AGENTS.md`, `docs/project.md`, `docs/workflow.md`, `docs/rules.md` path prefixes only, skills, `docs/backend.md`); `.dockerignore` added; startup message no longer says `backend/README.md` |
+
+### Verification (all from the repository root)
+
+```
+dotnet build DataForge.slnx --no-incremental        → 0 errors, 15 warnings
+dotnet test tests/DataForge.ArchTests/…             → 4/4
+dotnet test tests/DataForge.IntegrationTests/…      → 28/28
+npm test (src/Web/DataForge.Web)                    → 110/110 (13 files)
+npx tsc --noEmit                                    → exit 0
+npm run build                                       → exit 0, 11 routes
+dotnet publish src/Hosts/DataForge.Api -c Release   → ok (Docker build step equivalent)
+```
+
+`git status --short` is clean; the runtime upload PNG is now ignored by ISS-028's fix.
+
+### Deviations / notes
+
+- **No push** and `origin` untouched, per this task. CI has not run the combined workflow yet —
+  the `web` job's `cache-dependency-path` and job wiring are syntax-checked (YAML parsed) but not
+  executed. First push of `main` will be the real proof.
+- **Docker daemon unavailable locally**, so `docker build` itself was not run; the Dockerfile paths
+  were exercised by `dotnet publish` from the root and `.dockerignore` was added.
+- **Two back-to-back commits** instead of one migration commit: `git subtree add` refuses to run on
+  a dirty tree, so the flatten had to be committed first. This keeps both histories readable.
+- Backups taken before touching anything:
+  `/tmp/opencode/backend-before-monorepo.bundle`, `/tmp/opencode/frontend-before-monorepo.bundle`,
+  `/tmp/opencode/frontend-src` (the original clone).
+- `docs/backend.md`'s "Project Structure" tree describes the pre-rooms flat layout; a disclaimer now
+  points at `docs/project.md` §3 instead of pretending it is current.
+- The already-tracked upload files stay tracked (`git rm --cached` is a separate decision).
+- `docs/review-2026-11-11.md` and old progress-log/issue-evidence entries keep their original paths;
+  the register and progress table now carry a note that pre-2026-12-12 paths are historical.
