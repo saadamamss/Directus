@@ -182,3 +182,11 @@ dotnet publish src/Hosts/DataForge.Api -c Release   → ok (Docker build step eq
 - The already-tracked upload files stay tracked (`git rm --cached` is a separate decision).
 - `docs/review-2026-11-11.md` and old progress-log/issue-evidence entries keep their original paths;
   the register and progress table now carry a note that pre-2026-12-12 paths are historical.
+
+### CI confirmation (2026-12-12)
+
+Pushed `main` `903cdaa..48e3fc2` to `saadamamss/Directus`. GitHub Actions run **48989728832**
+(`ci`) completed **success**: both jobs green — `backend` (restore, build, architecture walls,
+integration tests with the Postgres service) and `web` (npm ci, unit tests, typecheck, build).
+The `cache-dependency-path` for the web job resolved correctly.
+
