@@ -206,3 +206,12 @@ on GitHub; `.claude/` was already ignored but was checked too.
 - **Anyone with an older clone must re-clone or `git fetch && git reset --hard origin/main`** —
   the previous commits (`903cdaa…36c7ceb`) no longer exist on `main`.
 
+### Follow-up: AGENTS.md is local-only too (2026-12-12)
+
+`AGENTS.md` was tracked because the flatten commit added the root memory files to the (previously
+untracked) workspace. It is now treated like the agent tooling: `.gitignore` entry
+(`AGENTS.md`), removed from the working index, and purged from history with
+`git filter-repo --invert-paths --path AGENTS.md`; `main` force-pushed again. The file stays on
+disk so the work protocol still loads locally. `docs/rules.md` and `docs/workflow.md` remain
+tracked — they are project documentation, not agent configuration.
+

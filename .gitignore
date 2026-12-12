@@ -24,6 +24,7 @@ appsettings.Development.json
 .vscode/
 .claude/
 .opencode/
+AGENTS.md
 
 # Rider
 .idea/
