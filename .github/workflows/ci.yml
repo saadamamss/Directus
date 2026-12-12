@@ -53,3 +53,7 @@ jobs:
         run: dotnet test tests/DataForge.IntegrationTests/DataForge.IntegrationTests.csproj --no-build -c Release --logger "console;verbosity=normal"
         env:
           ConnectionStrings__DefaultConnection: "Host=localhost;Database=DataForgeDB;Username=postgres;Password=pass1234;"
+          # Test-only values: the host cannot sign JWTs with the tracked placeholder, and the
+          # suite does not have access to user-secrets on the runner.
+          JwtSettings__Secret: "integration-tests-only-signing-secret-32-bytes-minimum"
+          ApiKey: "integration-tests-only-api-key"

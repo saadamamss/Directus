@@ -15,7 +15,14 @@ public sealed class ApiFixture : IAsyncLifetime
     public const string AdminEmail = "admin@starter.com";
     public const string AdminPassword = "Admin@123456";
 
+    // The host refuses to sign JWTs with the tracked placeholder (128 bits), and CI has no
+    // user-secrets, so the suite supplies its own clearly fake signing material.
+    private const string TestJwtSecret = "integration-tests-only-signing-secret-32-bytes-minimum";
+    private const string TestApiKey = "integration-tests-only-api-key";
+
     private WebApplicationFactory<Program>? _factory;
+    private string? _previousJwtSecret;
+    private string? _previousApiKey;
 
     public HttpClient Client { get; private set; } = null!;
     public string AccessToken { get; private set; } = string.Empty;
@@ -24,10 +31,16 @@ public sealed class ApiFixture : IAsyncLifetime
     {
         await TestDatabase.RecreateAsync();
 
-        // The API reads the connection string while building its host, so the
-        // override has to exist before CreateClient() starts the host.
+        // The API reads the connection string and the JWT settings while building its host
+        // (Program.cs reads JwtSettings eagerly for token validation, AuthService binds it
+        // lazily), so the overrides have to exist before CreateClient() starts the host.
+        _previousJwtSecret = Environment.GetEnvironmentVariable("JwtSettings__Secret");
+        _previousApiKey = Environment.GetEnvironmentVariable("ApiKey");
+
         Environment.SetEnvironmentVariable(
             "ConnectionStrings__DefaultConnection", TestDatabase.ConnectionString);
+        Environment.SetEnvironmentVariable("JwtSettings__Secret", TestJwtSecret);
+        Environment.SetEnvironmentVariable("ApiKey", TestApiKey);
 
         var contentRoot = FindApiProjectDirectory();
 
@@ -38,7 +51,9 @@ public sealed class ApiFixture : IAsyncLifetime
             builder.ConfigureAppConfiguration((_, config) =>
                 config.AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["ConnectionStrings:DefaultConnection"] = TestDatabase.ConnectionString
+                    ["ConnectionStrings:DefaultConnection"] = TestDatabase.ConnectionString,
+                    ["JwtSettings:Secret"] = TestJwtSecret,
+                    ["ApiKey"] = TestApiKey
                 }));
         });
 
@@ -89,6 +104,8 @@ public sealed class ApiFixture : IAsyncLifetime
             await _factory.DisposeAsync();
 
         Environment.SetEnvironmentVariable("ConnectionStrings__DefaultConnection", null);
+        Environment.SetEnvironmentVariable("JwtSettings__Secret", _previousJwtSecret);
+        Environment.SetEnvironmentVariable("ApiKey", _previousApiKey);
         await TestDatabase.DropAsync();
     }
 
