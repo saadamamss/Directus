@@ -20,9 +20,10 @@ appsettings.Development.json
 *.userosscache
 *.sln.docstates
 
-# VS Code
+# Local editor / agent tooling (never committed)
 .vscode/
 .claude/
+.opencode/
 
 # Rider
 .idea/
