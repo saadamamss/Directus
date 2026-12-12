@@ -6,8 +6,8 @@ obj/
 logs/
 *.log
 
-# Uploaded files
-wwwroot/uploads/
+# Uploaded files (any host's wwwroot) — ISS-028
+**/wwwroot/uploads/
 
 # User secrets & local config
 appsettings.Development.json
@@ -39,6 +39,17 @@ packages/
 # Environment
 .env
 .env.local
+.env.*
+!.env.example
+
+# Node / Next.js (src/Web/DataForge.Web)
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+.vercel
 
 # OS
 .DS_Store
