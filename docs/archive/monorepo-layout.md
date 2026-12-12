@@ -190,3 +190,19 @@ Pushed `main` `903cdaa..48e3fc2` to `saadamamss/Directus`. GitHub Actions run **
 integration tests with the Postgres service) and `web` (npm ci, unit tests, typecheck, build).
 The `cache-dependency-path` for the web job resolved correctly.
 
+### History purge — local agent tooling (2026-12-12)
+
+`.opencode/` (OpenCode config + skills) had been committed by the flatten commit and was visible
+on GitHub; `.claude/` was already ignored but was checked too.
+
+- `.opencode/` and `.claude/` are now in `.gitignore`; `.opencode/` stays on disk for local use.
+- History rewritten with `git filter-repo --invert-paths --path .opencode --path .claude`
+  (50 commits parsed, 0.35 s); `git log --all -- .opencode .claude` is empty.
+- `main` force-pushed (`36c7ceb...d044f95`, `--force-with-lease`). Remote check: 0 commits touch
+  `.opencode` or `.claude`; the repo root is `.dockerignore .github .gitignore AGENTS.md
+  DataForge.slnx Dockerfile README.md docs src tests`.
+- Backups: `/tmp/opencode/pre-history-purge.bundle` (pre-rewrite, all refs) and
+  `/tmp/opencode/opencode-backup` (the local tooling folder).
+- **Anyone with an older clone must re-clone or `git fetch && git reset --hard origin/main`** —
+  the previous commits (`903cdaa…36c7ceb`) no longer exist on `main`.
+
