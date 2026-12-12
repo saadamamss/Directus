@@ -1,4 +1,4 @@
-name: backend-ci
+name: ci
 
 on:
   push:
@@ -11,7 +11,7 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "true"
 
 jobs:
-  build-and-test:
+  backend:
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -57,3 +57,33 @@ jobs:
           # suite does not have access to user-secrets on the runner.
           JwtSettings__Secret: "integration-tests-only-signing-secret-32-bytes-minimum"
           ApiKey: "integration-tests-only-api-key"
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: src/Web/DataForge.Web
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # jsdom 31 pulls undici 8, which needs zlib.createZstdDecompress (Node >= 22.19).
+          # Node 20 installs fine but every test file errors at import with "undefined (reading 'bind')".
+          node-version: 24
+          cache: npm
+          cache-dependency-path: src/Web/DataForge.Web/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Build
+        run: npm run build
