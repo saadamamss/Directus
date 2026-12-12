@@ -20,8 +20,8 @@ Rules are **append-only** — a rule is only changed/removed by explicit user in
 
 ## Code — Backend (.NET 8)
 
-- **R-010** · backend · 2026-11-11 — New backend features use the feature-folder pattern: `backend/<Feature>/` with `XController.cs` + `XService.cs` + `DTOs/`, registered in `backend/Program.cs`.
-- **R-011** · backend · 2026-11-11 — Every API response uses the uniform envelope `{ success, message, code, data }` (`backend/Common/Models/ApiResponse.cs`). Never return raw ad-hoc shapes.
+- **R-010** · backend · 2026-11-11 — New backend features use the feature-folder pattern: `src/Modules/<Area>/DataForge.<Area>/` with `XController.cs` + `XService.cs` + `DTOs/`, registered in `src/Hosts/DataForge.Api/Program.cs` and listed in `DataForge.slnx`.
+- **R-011** · backend · 2026-11-11 — Every API response uses the uniform envelope `{ success, message, code, data }` (`src/SharedKernel/DataForge.SharedKernel/ApiResponse.cs`). Never return raw ad-hoc shapes.
 - **R-012** · backend · 2026-11-11 — Dynamic identifiers (collection/field names from users) MUST pass through `IdentifierSanitizerService` before any DDL or Dapper SQL. Never interpolate raw user input into SQL/DDL.
 - **R-013** · backend · 2026-11-11 — Collections/fields/relations/item payloads follow the `{collection|field, meta, schema}` DTO contract (see `docs/api-formats.md`). Keep `docs/api-formats.md` updated when response shapes change.
 - **R-014** · backend · 2026-11-11 — Raw DDL for dynamic tables belongs in `DdlService`; runtime queries belong in `QueryBuilderService` (parameterized). No new scattered SQL strings.

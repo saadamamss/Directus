@@ -133,7 +133,7 @@ Log line format: `- YYYY-MM-DD — <area>: <what happened> (task file / commit r
 A task is DONE only when **all** are true:
 
 - [ ] Code works end-to-end (manually verified via Swagger / Postman / admin panel — until we add tests)
-- [ ] Backend API changes reflected in `frontend/src/types/api.ts` + Postman collection if significant
+- [ ] Backend API changes reflected in `src/Web/DataForge.Web/src/types/api.ts` + Postman collection if significant
 - [ ] `docs/project.md` updated if architecture/conventions changed
 - [ ] Task file marked DONE with completion note
 - [ ] `docs/progress.md` updated (status + log entry)

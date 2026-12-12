@@ -127,7 +127,7 @@ values come from one of two sources:
 | Deployment | environment variables |
 
 ```bash
-# Local: one-time, from backend/
+# Local: one-time, from the repository root
 dotnet user-secrets set "JwtSettings:Secret" "$(openssl rand -base64 48)" --project src/Hosts/DataForge.Api
 dotnet user-secrets set "ApiKey" "$(openssl rand -hex 16)" --project src/Hosts/DataForge.Api
 dotnet user-secrets set "MailSettings:Password" "<gmail-app-password>" --project src/Hosts/DataForge.Api
@@ -239,6 +239,9 @@ with an explicit error. No password literal lives in the factories.
 ---
 
 ## Project Structure
+
+> Historical (pre-modular-monolith flat layout). The current tree is in
+> [`docs/project.md` §3](project.md#architecture--modular-monolith-sealed-rooms-nabd-pattern).
 
 ```
 backend/

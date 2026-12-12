@@ -5,6 +5,9 @@
 > (items auth, test foundation, field tree, schema fixes landed — ISS-001/006/007 closed), and
 > **re-reviewed 2026-12-11** after the frontend refactors, ISS-004/012/013/017/020/022 and the
 > secrets work.
+> **2026-12-12:** the repository became one project (`backend/` flattened to the root, web app at
+> `src/Web/DataForge.Web/`). Paths in entries written before that date are historical; current
+> paths are in [`docs/project.md`](project.md).
 > Each item is evidence-checked in the code at that point in time — re-verify line numbers
 > before acting on an old entry.
 >
@@ -50,7 +53,7 @@
 | ISS-025 | low | backend | Item row is saved before relation writes; no whole-save unit of work | **accepted** 2026-12-11 (documented limitation) |
 | ISS-026 | medium | process | `frontend/` is a git repo with 54 uncommitted files; earlier "not a git repo" claim was wrong | **fixed** 2026-12-11 (checkpoint + CI) |
 | ISS-027 | low | backend | Integration test infrastructure hardcodes the dev DB password (`TestDatabase.cs`) | open |
-| ISS-028 | low | backend | `wwwroot/uploads/` ignore rule is anchored, so real uploads are not ignored | open |
+| ISS-028 | low | backend | `wwwroot/uploads/` ignore rule is anchored, so real uploads are not ignored | **fixed** 2026-12-12 (`**/wwwroot/uploads/`) |
 | ISS-029 | medium | backend/CI | Integration suite fails in CI: JWT secret resolves to the 128-bit placeholder, login 400, all 28 tests fail | **fixed** 2026-12-12 |
 | ISS-030 | medium | frontend/CI | Frontend CI pinned Node 20; jsdom 31 → undici 8 needs Node ≥22.19, 13 unhandled import errors, 0 tests run | **fixed** 2026-12-12 |
 
@@ -508,17 +511,17 @@ depends on the helper signatures; do not do it as drive-by cleanup.
 
 ## ISS-028 — `wwwroot/uploads/` ignore rule never matched the real upload path
 
-- **Severity:** low · **Status:** open · **Area:** backend
-- **Evidence:** `backend/.gitignore:10` is `wwwroot/uploads/`. A pattern containing a slash is
-  anchored to the `.gitignore` directory, so it only matches `backend/wwwroot/uploads/` — which does
-  not exist. Uploads actually land in `src/Hosts/DataForge.Api/wwwroot/uploads/` and are **not**
+- **Severity:** low · **Status:** fixed 2026-12-12 (monorepo move) · **Area:** backend
+- **Evidence:** `backend/.gitignore:10` was `wwwroot/uploads/`. A pattern containing a slash is
+  anchored to the `.gitignore` directory, so it only matched `backend/wwwroot/uploads/` — which did
+  not exist. Uploads actually land in `src/Hosts/DataForge.Api/wwwroot/uploads/` and were **not**
   ignored: 5 files from earlier sessions are already tracked, and a new test upload
-  (`images/0376de8a-…png`, 123 KB, 2026-12-12) shows up as untracked.
+  (`images/0376de8a-…png`, 123 KB, 2026-12-12) showed up as untracked.
 - **Impact:** runtime/user uploads can be committed by accident and bloat the repo; `git status`
   never looks clean after someone exercises the upload feature.
-- **Direction:** change the pattern to `**/wwwroot/uploads/` (or `/src/Hosts/DataForge.Api/wwwroot/uploads/`)
-  and decide whether to `git rm --cached` the five already-tracked uploads. Not changed during the
-  2026-12-12 push — it is repo hygiene beyond the requested commit.
+- **Fixed:** the root `.gitignore` now uses `**/wwwroot/uploads/`, so uploads are ignored at any
+  depth. The five files already tracked stay tracked (removing them from the index is a separate
+  decision).
 
 ---
 

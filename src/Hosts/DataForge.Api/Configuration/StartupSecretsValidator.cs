@@ -36,7 +36,7 @@ public static class StartupSecretsValidator
             throw new InvalidOperationException(
                 $"Missing required secret(s): {string.Join(", ", missing)}. " +
                 "Set them as environment variables (JwtSettings__Secret, MailSettings__Password, ApiKey) " +
-                "or with 'dotnet user-secrets'. See backend/README.md → Secrets.");
+                "or with 'dotnet user-secrets'. See docs/backend.md → Secrets.");
         }
     }
 

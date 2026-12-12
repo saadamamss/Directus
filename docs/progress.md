@@ -17,6 +17,11 @@ Frontend admin panel covers content, data-model, files, profile.
 
 ## Completed
 
+> Paths in this table and in the Log are the ones that were true when the entry was written.
+> Since **2026-12-12** the repository is one project at the root: the API lives under `src/` and
+> the admin panel at `src/Web/DataForge.Web/` (the old `backend/` and `frontend/` prefixes are
+> gone). Use [`docs/project.md`](project.md) for the current tree.
+
 | Milestone | Evidence |
 |---|---|
 | Backend foundation: .NET 8, EF Core + Dapper, Identity/JWT (cookie-based), rate limiting, Serilog, versioning, global error envelope | `backend/Program.cs`, `backend/Common/` |
@@ -102,6 +107,7 @@ Full historical detail: [review-2026-11-11.md](review-2026-11-11.md)
 | **ISS-025 — whole-save atomicity** | backend | **ACCEPTED 2026-12-11** — documented limitation (narrow window, caller-visible, unit-of-work would be a contract redesign); recorded in `docs/project.md → Save atomicity` | — |
 | **ISS-029 — CI integration tests** | backend/CI | **DONE 2026-12-12** — fixture supplies its own 432-bit test JWT secret + ApiKey (env vars + in-memory), CI step mirrored; repro fail→pass 28/28, arch 4/4, build 0 errors. Task archived | — |
 | **ISS-030 — frontend CI Node version** | frontend/CI | **DONE 2026-12-12** — CI used Node 20; jsdom 31 → undici 8 needs ≥22.19 (`zlib.createZstdDecompress`), 0 tests ran. Workflow now Node 24; 110/110 locally, repro proven. Task archived | — |
+| **Single-repo layout (monorepo)** | repo/infra | **DONE 2026-12-12** — backend flattened to the repo root (history preserved), web app at `src/Web/DataForge.Web` imported with `git subtree` (history preserved), one CI workflow with `backend` + `web` jobs, docs/paths swept. See `docs/archive/monorepo-layout.md` | — |
 
 ---
 
@@ -109,7 +115,7 @@ Full historical detail: [review-2026-11-11.md](review-2026-11-11.md)
 
 *(discovered, not yet fixed — see linked task files for detail)*
 
-> **Full register: [`docs/issues.md`](issues.md)** — ISS-001…ISS-027 with evidence,
+> **Full register: [`docs/issues.md`](issues.md)** — ISS-001…ISS-030 with evidence,
 > impact and suggested direction (reviewed 2026-12-11). The table below is the short list
 > that matters for planning; keep IDs in sync when promoting an issue to a task.
 

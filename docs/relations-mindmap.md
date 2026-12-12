@@ -1,6 +1,6 @@
 # Relations System — Frontend Architecture Map
 
-> **Scope:** DataForge frontend (`frontend/src/`). Covers all layers from API types through state, admin field configuration, item data entry, and display rendering.
+> **Scope:** DataForge frontend (`src/Web/DataForge.Web/src/`). Covers all layers from API types through state, admin field configuration, item data entry, and display rendering.
 
 ---
 
@@ -11,7 +11,7 @@
 **`RelationResponse`** — the raw shape from `GET /relations` (stored in the Zustand store):
 
 ```typescript
-// frontend/src/lib/api/relations.ts
+// src/Web/DataForge.Web/src/lib/api/relations.ts
 interface RelationMeta {
   id: number;
   manyCollection: string;       // FK side (table that holds the foreign key)
@@ -48,7 +48,7 @@ interface RelationResponse {
 **`RelationDto`** — the shape sent to `POST/PATCH /fields` for create/update:
 
 ```typescript
-// frontend/src/lib/api/fields.ts
+// src/Web/DataForge.Web/src/lib/api/fields.ts
 interface RelationDto {
   type: string;                   // "m2o" | "o2m" | "m2m"
   relatedCollection: string;
@@ -64,7 +64,7 @@ interface RelationDto {
 ### 1.2 Field Metadata (Relation Context)
 
 ```typescript
-// frontend/src/lib/api/fields.ts — FieldMeta
+// src/Web/DataForge.Web/src/lib/api/fields.ts — FieldMeta
 interface FieldMeta {
   special: string | null;         // "m2o" | "o2m" | "m2m" | "files" | null
   interface: string | null;       // "select-dropdown-m2o" | "list-o2m" | "table-o2m" | ...
@@ -532,7 +532,7 @@ The RelationshipTab passes `correspondingField` and `onCorrespondingFieldChange`
 
 ## 12. Backend Architecture ( .NET / C# )
 
-### Payload DTOs (`backend/Fields/DTOs/CreateFieldDto.cs`)
+### Payload DTOs (`src/Modules/DataModel/DataForge.DataModel/DTOs/CreateFieldDto.cs`)
 
 ```
 CreateFieldDto

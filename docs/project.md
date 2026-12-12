@@ -28,8 +28,8 @@ created tables managed via raw DDL + Dapper.
 
 | Layer | Technology | Path |
 |---|---|---|
-| Frontend | Next.js 14 (App Router), React 18, TypeScript, Tailwind v4, React Query 5, Zustand, Axios, react-hook-form + zod, shadcn/Radix | `frontend/` |
-| Backend | .NET 8 **modular monolith** (rooms + Contracts + SharedKernel + thin Api host), ASP.NET Core, EF Core 8 + Dapper, ASP.NET Identity + JWT (HttpOnly cookies), Serilog, MailKit, NetArchTest | `backend/src/` |
+| Frontend | Next.js 14 (App Router), React 18, TypeScript, Tailwind v4, React Query 5, Zustand, Axios, react-hook-form + zod, shadcn/Radix | `src/Web/DataForge.Web/` |
+| Backend | .NET 8 **modular monolith** (rooms + Contracts + SharedKernel + thin Api host), ASP.NET Core, EF Core 8 + Dapper, ASP.NET Identity + JWT (HttpOnly cookies), Serilog, MailKit, NetArchTest | `src/` |
 | Database | PostgreSQL (Npgsql) | — |
 
 ---
@@ -77,22 +77,25 @@ Full detail per relation type: [relations-flow.md](relations-flow.md) · [relati
 ### Architecture — modular monolith ("sealed rooms", Nabd pattern)
 
 ```
-backend/
+dataforge/                             # one repository, one solution
 ├── DataForge.slnx                    # solution (11 projects + ArchTests)
-└── src/
-    ├── Hosts/DataForge.Api/          # THE composition root (port 5000)
-    │   ├── Program.cs                #   all DI: room contexts + services + contracts
-    │   ├── Common/                   #   middleware (CookieToHeader, ApiKey, Logging), filters
-    │   ├── Health/ · Help/           #   host-owned system modules
-    │   └── wwwroot/uploads/          #   uploaded files
-    ├── Modules/
-    │   ├── Identity/DataForge.Identity(.Contracts)
-    │   ├── Storage/DataForge.Storage(.Contracts)
-    │   ├── DataModel/DataForge.DataModel(.Contracts)
-    │   └── Items/DataForge.Items(.Contracts)
-    └── SharedKernel/DataForge.SharedKernel/   # ApiResponse, AppCodes, PaginatedResult,
-                                                # IdentifierSanitizerService, MigrationBaseline
-tests/DataForge.ArchTests/           # NetArchTest wall enforcement (4 rules)
+├── src/
+│   ├── Hosts/DataForge.Api/          # THE composition root (port 5000)
+│   │   ├── Program.cs                #   all DI: room contexts + services + contracts
+│   │   ├── Common/                   #   middleware (CookieToHeader, ApiKey, Logging), filters
+│   │   ├── Health/ · Help/           #   host-owned system modules
+│   │   └── wwwroot/uploads/          #   uploaded files
+│   ├── Modules/
+│   │   ├── Identity/DataForge.Identity(.Contracts)
+│   │   ├── Storage/DataForge.Storage(.Contracts)
+│   │   ├── DataModel/DataForge.DataModel(.Contracts)
+│   │   └── Items/DataForge.Items(.Contracts)
+│   ├── SharedKernel/DataForge.SharedKernel/   # ApiResponse, AppCodes, PaginatedResult,
+│   │                                          # IdentifierSanitizerService, MigrationBaseline
+│   └── Web/DataForge.Web/            # Next.js admin panel (port 3000, Node project)
+├── tests/DataForge.ArchTests/        # NetArchTest wall enforcement (4 rules)
+├── docs/ · tasks/                    # project memory
+└── .github/workflows/ci.yml          # backend + web jobs
 ```
 
 **Room wall rules (mechanically enforced by `tests/DataForge.ArchTests/RoomBoundaryTests.cs`):**
@@ -111,15 +114,15 @@ Meta entities (`CollectionMeta`/`FieldMeta`/`RelationMeta`) live in `DataForge.D
 
 | File | Role |
 |---|---|
-| `backend/src/Hosts/DataForge.Api/Program.cs` | All wiring: Serilog, rate limits, CORS, Identity/JWT, versioning, middleware pipeline, startup migrate (per-room baselines) + seed |
-| `backend/src/Modules/DataModel/DataForge.DataModel/DataModelCache.cs` | `IMemoryCache` snapshot of collections+fields+relations (singleton); invalidated by schema writes; backs `DataModelReader` and the filter compiler |
-| `backend/src/Modules/DataModel/DataForge.DataModel/DdlService.cs` | Dynamic-schema engine: create/drop tables, add columns (type whitelist), FK columns, junction tables, reads `information_schema` |
-| `backend/src/Modules/DataModel/DataForge.DataModel/QueryBuilderService.cs` | The only place that runs SQL on dynamic tables: CRUD, filtered lists, `IN`-batched column lookups and transactional relation writes (junction replace, o2m child replace). Implements `IDynamicTableStore` (11 methods); every identifier sanitized, every value a Dapper parameter (filters via `FilterSqlGenerator`) |
-| `backend/src/SharedKernel/DataForge.SharedKernel/IdentifierSanitizerService.cs` | Snake-cases/sanitizes dynamic identifiers (SQL-injection defense for raw DDL) |
-| `backend/src/Modules/DataModel/DataForge.DataModel/FieldsService.cs` | The heart: field creation branching by interface (plain / image / files / m2o / o2m / m2m) |
-| `backend/src/Modules/Items/DataForge.Items/ItemsService.cs` | Generic items CRUD + `?fields=` depth resolution; list reads use a batched relation resolver, detail reads stay per-row. **Contains no SQL and no connection**: reads/writes (incl. m2m/o2m relation persistence) go through `IDynamicTableStore` |
-| `backend/src/Hosts/DataForge.Api/Common/Middleware/CookieToHeaderMiddleware.cs` | Translates `accessToken` cookie → `Authorization: Bearer` header |
-| `backend/tests/DataForge.ArchTests/RoomBoundaryTests.cs` | NetArchTest enforcement of the room walls |
+| `src/Hosts/DataForge.Api/Program.cs` | All wiring: Serilog, rate limits, CORS, Identity/JWT, versioning, middleware pipeline, startup migrate (per-room baselines) + seed |
+| `src/Modules/DataModel/DataForge.DataModel/DataModelCache.cs` | `IMemoryCache` snapshot of collections+fields+relations (singleton); invalidated by schema writes; backs `DataModelReader` and the filter compiler |
+| `src/Modules/DataModel/DataForge.DataModel/DdlService.cs` | Dynamic-schema engine: create/drop tables, add columns (type whitelist), FK columns, junction tables, reads `information_schema` |
+| `src/Modules/DataModel/DataForge.DataModel/QueryBuilderService.cs` | The only place that runs SQL on dynamic tables: CRUD, filtered lists, `IN`-batched column lookups and transactional relation writes (junction replace, o2m child replace). Implements `IDynamicTableStore` (11 methods); every identifier sanitized, every value a Dapper parameter (filters via `FilterSqlGenerator`) |
+| `src/SharedKernel/DataForge.SharedKernel/IdentifierSanitizerService.cs` | Snake-cases/sanitizes dynamic identifiers (SQL-injection defense for raw DDL) |
+| `src/Modules/DataModel/DataForge.DataModel/FieldsService.cs` | The heart: field creation branching by interface (plain / image / files / m2o / o2m / m2m) |
+| `src/Modules/Items/DataForge.Items/ItemsService.cs` | Generic items CRUD + `?fields=` depth resolution; list reads use a batched relation resolver, detail reads stay per-row. **Contains no SQL and no connection**: reads/writes (incl. m2m/o2m relation persistence) go through `IDynamicTableStore` |
+| `src/Hosts/DataForge.Api/Common/Middleware/CookieToHeaderMiddleware.cs` | Translates `accessToken` cookie → `Authorization: Bearer` header |
+| `tests/DataForge.ArchTests/RoomBoundaryTests.cs` | NetArchTest enforcement of the room walls |
 
 #### Save atomicity (accepted limitation)
 
@@ -135,7 +138,7 @@ unit-of-work on `IDynamicTableStore`, which is a contract redesign rather than a
 ## 3. Backend — Modules & API Surface
 
 All endpoints under **`/api/v1`**. Uniform response envelope:
-`{ success, message, code, data }` (`backend/src/SharedKernel/DataForge.SharedKernel/ApiResponse.cs`, codes in `AppCodes.cs`).
+`{ success, message, code, data }` (`src/SharedKernel/DataForge.SharedKernel/ApiResponse.cs`, codes in `AppCodes.cs`).
 
 | Module | Route | Operations |
 |---|---|---|
@@ -157,13 +160,13 @@ All endpoints under **`/api/v1`**. Uniform response envelope:
 - **Middleware order:** CORS → RateLimiter → StaticFiles → Security headers → Logging → CookieToHeader → Auth → Controllers. Global exception filter maps errors to the envelope.
 - **Startup:** per-room migrate with baseline-on-existing-DB (`MigrationBaseline.EnsureAsync`) + seed roles (Admin/User/Moderator) and `admin@starter.com` / `Admin@123456`.
 - **No background jobs.** Everything is request-driven.
-- Postman collections for every module: `backend/postman/`.
+- Postman collections for every module: `postman/`.
 
 ---
 
 ## 4. Frontend
 
-### Pages (`frontend/src/app/`)
+### Pages (`src/Web/DataForge.Web/src/app/`)
 
 ```
 /login                       auth (admin login)
@@ -223,18 +226,18 @@ survives.
 ## 6. Quickstart
 
 ```bash
-# Backend (needs PostgreSQL on localhost, db "DataForgeDB")
-cd backend && dotnet ef database update   # or auto-migrates on first run
-dotnet run                                 # http://localhost:5000 + Swagger
+# API (needs PostgreSQL on localhost, db "DataForgeDB"; run from the repo root)
+dotnet run --project src/Hosts/DataForge.Api   # auto-migrates on first run
+# http://localhost:5000 + Swagger
 # Default admin: admin@starter.com / Admin@123456
 # Secrets: tracked config holds placeholders; local values live in `dotnet user-secrets`,
-# deployments use env vars — see [backend/README.md → Secrets](../backend/README.md#secrets).
+# deployments use env vars — see [docs/backend.md → Secrets](backend.md#secrets).
 
-# Frontend
-cd frontend
+# Web admin panel (second terminal)
+cd src/Web/DataForge.Web
 npm install
 npm run dev                                # http://localhost:3000
-# .env.local: NEXT_PUBLIC_API_URL=http://localhost:5000/api/v1
+# dev proxy: /api/v1 → http://localhost:5000 (override with API_PROXY_URL)
 ```
 
 ---
@@ -254,7 +257,7 @@ npm run dev                                # http://localhost:3000
 | `docs/env-vars.md` | Deployment environment variables |
 | `docs/archive/` | Historical/completed plans (read only when auditing history) |
 | `tasks/` | Active work items & implementation plans |
-| `backend/README.md`, `frontend/README.md` | Per-app stack summaries |
-| `backend/postman/` | API playground per module |
+| `docs/backend.md`, `src/Web/DataForge.Web/README.md` | Per-app stack summaries |
+| `postman/` | API playground per module |
 
 > ⚠️ The 11 root `frontend-mindmap-*.md` files were stale (wrong stack claims) and are archived in `docs/archive/frontend-mindmaps/`.
